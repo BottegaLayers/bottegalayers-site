@@ -19,6 +19,8 @@ p{margin:0 0 1em}
 .skip{position:absolute;left:-999px}.skip:focus{left:10px;top:10px;background:#fff;padding:8px;z-index:9}
 
 /* header */
+.awning{height:73px;background:url(/img/awning-tile.svg) repeat-x left top;background-size:100px 73px;position:relative;z-index:6;pointer-events:none}
+@media (max-width:760px){.awning{height:51px;background-size:70px 51px}.brand img{height:36px}}
 .site-head{background:var(--cream);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
 .site-head .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:68px}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--charcoal);font-family:var(--serif);font-size:1.35rem;font-weight:600}
@@ -34,7 +36,7 @@ p{margin:0 0 1em}
 .btn:hover{background:var(--accent-dark);border-color:var(--accent-dark)}
 .btn.ghost{background:transparent;color:var(--accent-dark)!important}
 .btn.ghost:hover{background:var(--cream-2)}
-.btn.small{padding:8px 16px;font-size:.9rem}
+.btn.small{padding:8px 16px;font-size:.9rem;white-space:nowrap}
 
 /* hero */
 .hero{padding:56px 0 40px}
