@@ -25,7 +25,7 @@ def shop_link(campaign, query=None):
 PRODUCTS = [
     dict(key="tincan", name="Personalized Tin Can Phone Wall Mount", price="From $25", img="tincan-room",
          id="4637943808", page="personalized-tin-can-phone-wall-mount",
-         alt="Lavender phone wall mount with the name Maya holding a kids landline phone in a bedroom"),
+         alt="Lavender phone wall mount with the name Maya holding a pink kids phone in a bedroom"),
     dict(key="nursery", name="Personalized Nursery Shelf for Sound Machines & Monitors", price="From $24", img="nursery-olivia",
          id="4639020105", page="personalized-nursery-shelf",
          alt="Sage green nursery wall shelf with the name Olivia holding a white sound machine above a crib"),
@@ -253,7 +253,7 @@ PAGES.append(product_page(
     "A wall mount for the Tin Can kids phone with your child's name on top. Hidden screws, cord opening, custom colors. Made to order, ships in 1 to 2 days.",
     "Personalized Tin Can Phone Wall Mount", "Tin Can phone wall mount", "tincan",
     [("tincan-room", PRODUCTS[0]["alt"]),
-     ("tincan-jake", "Navy phone wall mount with the name Jake in orange"),
+     ("tincan-jake", "Navy phone wall mount with the name Jake in orange, holding an orange kids phone in a boy's bedroom"),
      ("tincan-mint", "Mint green phone wall mount with a name plaque, angled view"),
      ("tincan-rainbow", "Pastel rainbow phone wall mount with a white name")],
     "From $25 (plain) &middot; $29 with name",
