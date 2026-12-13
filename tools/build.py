@@ -107,6 +107,7 @@ def layout(path, title, desc, body, og="home", jsonld=()):
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+<div class="awning" aria-hidden="true"></div>
 <header class="site-head"><div class="wrap">
   <a class="brand" href="/"><img src="/img/wordmark.svg" width="221" height="46" alt="BottegaLayers"></a>
   <nav class="nav" aria-label="Main"><div class="nav-links">{nav}</div>
