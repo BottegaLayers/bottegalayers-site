@@ -35,6 +35,12 @@ PRODUCTS = [
     dict(key="stand", name="State & Country Outline Stands", price="From $24", img="stand-ca-desk",
          id=None, page="state-outline-stand",
          alt="Black California outline stand on a desk next to a laptop and coffee mug"),
+    dict(key="sweatshirt", name="Minimalist Italian Flag Embroidered Sweatshirt", price="$57.99", img="sweatshirt-flatlay",
+         id="4641495409", page="italian-flag-embroidered-shirt",
+         alt="Cream crewneck sweatshirt with a small embroidered Italian flag on the left chest, styled with knit accessories"),
+    dict(key="tee", name="Minimalist Italian Flag Embroidered T-Shirt", price="$47.99", img="tee-flatlay",
+         id="4641486426", page="italian-flag-embroidered-shirt",
+         alt="Ivory Comfort Colors t-shirt with a small embroidered Italian flag on the left chest"),
     dict(key="leash", name="Personalized Dog Leash Holder", price="From $20", img="leash",
          id="4635709747", page=None, alt="Sage leash holder with the dog name Biscuit and three hooks holding leashes"),
     dict(key="tonie", name="Personalized Toniebox Wall Shelf", price="From $29", img="tonie",
@@ -52,7 +58,8 @@ PRODUCTS = [
 NAV = [("Tin Can mount", "/personalized-tin-can-phone-wall-mount/"),
        ("Nursery shelf", "/personalized-nursery-shelf/"),
        ("Bottle name plates", "/owala-name-plate/"),
-       ("Outline stands", "/state-outline-stand/")]
+       ("Outline stands", "/state-outline-stand/"),
+       ("Italian flag shirts", "/italian-flag-embroidered-shirt/")]
 
 ORG = {
     "@context": "https://schema.org", "@type": "Organization", "name": "BottegaLayers",
@@ -174,7 +181,7 @@ home_body = f"""
     <h1>Made-to-order pieces with your name on them</h1>
     <p class="lead">BottegaLayers designs and prints personalized accessories for the things families use every day:
     a wall mount for the kids' phone, a nursery shelf for the sound machine, a name plate for your water bottle,
-    and outline stands of the places you love.</p>
+    outline stands of the places you love, and minimalist embroidered Italian flag apparel.</p>
     <div class="ctas"><a class="btn" href="{shop_link('home-hero')}" rel="noopener">Shop on Etsy</a>
     <a class="btn ghost" href="#products">Browse products</a></div>
   </div>
@@ -183,7 +190,7 @@ home_body = f"""
 
 <section class="alt" id="products"><div class="wrap">
   <h2 class="center">Our products</h2>
-  <p class="sub center">Every design is our own, printed to order in your colors. Tap a product for details, then order on Etsy.</p>
+  <p class="sub center">Every design is our own and made to order. Tap a product for details, then order on Etsy.</p>
   <div class="grid">{''.join(card(p) for p in PRODUCTS)}</div>
 </div></section>
 
@@ -201,7 +208,7 @@ home_body = f"""
   <div class="features">
     <div class="feature"><h3>Original designs</h3><p>We design every product ourselves. No copied files, no generic catalog items.</p></div>
     <div class="feature"><h3>Personal touch</h3><p>Names in a second color turn an everyday accessory into a gift.</p></div>
-    <div class="feature"><h3>Made in the USA</h3><p>A small shop, printing each order on our own printers.</p></div>
+    <div class="feature"><h3>Made to order</h3><p>A small US shop. 3D printed pieces come off our own printers; embroidered apparel is stitched for you by our production partner.</p></div>
   </div>
 </div></section>
 
@@ -217,7 +224,7 @@ home_body = f"""
 """
 
 # ---------------------------------------------------------------- landing pages
-def product_page(slug, title, desc, h1, crumb, og, gallery, price, bullets, cta_href, cta_text, body, faqs, related):
+def product_page(slug, title, desc, h1, crumb, og, gallery, price, bullets, cta_href, cta_text, body, faqs, related, cta2=None):
     path = f"/{slug}/"
     main_img, main_alt = gallery[0]
     thumbs = "".join(img_tag(n, a, sizes="(max-width: 860px) 33vw, 180px") for n, a in gallery[1:4])
@@ -230,7 +237,7 @@ def product_page(slug, title, desc, h1, crumb, og, gallery, price, bullets, cta_
     <h1>{e(h1)}</h1>
     <div class="price">{price}</div>
     <ul>{''.join(f'<li>{b}</li>' for b in bullets)}</ul>
-    <a class="btn" href="{cta_href}" rel="noopener">{cta_text}</a>
+    <a class="btn" href="{cta_href}" rel="noopener">{cta_text}</a>{f' <a class="btn ghost" href="{cta2[0]}" rel="noopener">{cta2[1]}</a>' if cta2 else ''}
     <p class="note">Checkout, payment and buyer protection are handled by Etsy.</p>
   </div>
 </div>
@@ -393,6 +400,47 @@ for students heading out of state, and keepsakes for anyone proud of their roots
 <p><a href="{ca}">See the California stand</a> or <a href="{all}">browse every state and country in our Etsy shop</a>.</p>""".format(
         ca=etsy("4634218084", "stand-page-ca"), all=shop_link("stand-page-body", "outline stand")),
     st_faq, ["owala", "tincan", "propagation"]))
+
+
+# Italian flag shirts
+it_faq = [
+    ("Is the flag printed or embroidered?", "It is real embroidery, stitched in red, white and kelly green thread. A slim stripe about 0.28 x 2.5 in sits on the left chest."),
+    ("How do the shirts fit?", "Both are unisex with a relaxed fit. Order your usual size for a classic fit, or size up for an oversized look. The size chart is in the Etsy listing photos."),
+    ("What is the difference between the sweatshirt and the tee?", "The sweatshirt is a classic crewneck in soft cotton-poly fleece. The tee is a Comfort Colors garment-dyed shirt in heavyweight 100% cotton."),
+    ("How long does it take?", "Each shirt is made to order, usually within 2 to 5 business days, then shipped free within the US."),
+    ("How do I wash it?", "Turn it inside out, machine wash cold and tumble dry low. Do not iron over the embroidery."),
+]
+PAGES.append(product_page(
+    "italian-flag-embroidered-shirt",
+    "Minimalist Italian Flag Embroidered Sweatshirt & T-Shirt | BottegaLayers",
+    "Subtle Italy apparel: a slim embroidered Italian flag on the left chest of a cream crewneck sweatshirt or Comfort Colors tee. No text, no logos. A gift for anyone who loves Italy.",
+    "Minimalist Italian Flag Embroidered Sweatshirt & Tee", "Italian flag shirts", "italian-shirt",
+    [("sweatshirt-flatlay", PRODUCTS[4]["alt"]),
+     ("tee-flatlay", PRODUCTS[5]["alt"]),
+     ("sweatshirt-front", "Front view of the cream crewneck sweatshirt with the small Italian flag embroidery"),
+     ("tee-folded", "Folded ivory t-shirt showing the embroidered Italian flag stripe")],
+    "Sweatshirt $57.99 &middot; T-shirt $47.99 &middot; free US shipping",
+    ["A slim red, white and green stripe embroidered on the left chest",
+     "No text, no logos: a small detail for people who know",
+     "Crewneck sweatshirt or Comfort Colors heavyweight tee",
+     "Unisex relaxed fit, sizes S and up", "Made to order, usually ships in 2 to 5 business days"],
+    etsy("4641495409", "italian-shirt-page"), "Shop the sweatshirt",
+    """<h2>A quiet nod to Italy</h2>
+<p>Not every Italy shirt needs a slogan. Ours carries one small detail: a slim Italian flag, embroidered in red, white
+and green thread on the left chest. It is subtle enough to wear anywhere, from a summer trip to Rome to a Sunday
+dinner at nonna's, and it means something to anyone with Italian roots or a love for la dolce vita.</p>
+<h2>Two ways to wear it</h2>
+<table class="spec">
+<tr><th>Crewneck sweatshirt</th><td>Cream, soft cotton-poly fleece, classic relaxed fit. $57.99</td></tr>
+<tr><th>Comfort Colors tee</th><td>Ivory, garment-dyed heavyweight 100% cotton, lived-in feel. $47.99</td></tr>
+<tr><th>Embroidery</th><td>About 0.28 x 2.5 in, red, white and kelly green thread, left chest</td></tr>
+<tr><th>Shipping</th><td>Free within the US; made to order in 2 to 5 business days</td></tr>
+</table>
+<h2>Gift ideas</h2>
+<p>A thoughtful gift for Italian Americans, travelers who just got back from Italy, or anyone planning a trip:
+birthdays, Father's Day, Mother's Day, or a going-away present before a semester abroad.</p>""",
+    it_faq, ["stand", "owala", "tincan"],
+    cta2=(etsy("4641486426", "italian-shirt-page"), "Shop the T-shirt")))
 
 
 # ---------------------------------------------------------------- write
