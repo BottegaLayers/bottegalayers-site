@@ -55,11 +55,136 @@ PRODUCTS = [
          id="4634975781", page=None, alt="Wall shelf holding a small game console cube and remote"),
 ]
 
-NAV = [("Tin Can mount", "/personalized-tin-can-phone-wall-mount/"),
-       ("Nursery shelf", "/personalized-nursery-shelf/"),
-       ("Bottle name plates", "/owala-name-plate/"),
-       ("Outline stands", "/state-outline-stand/"),
-       ("Italian flag shirts", "/italian-flag-embroidered-shirt/")]
+NAV = [("Kids & nursery", "/kids-room/"),
+       ("Personalized gifts", "/personalized-gifts/"),
+       ("Funny office gifts", "/funny-office-gifts/"),
+       ("Map stands", "/state-outline-stand/"),
+       ("Italian gifts", "/italian-gifts/")]
+
+# All live Etsy listings (exported from the Etsy API into tools/listings.json).
+LISTINGS = {str(x["listing_id"]): x for x in json.load(open(Path(__file__).with_name("listings.json")))}
+# Listings that have their own landing page on this site.
+LANDING = {"4637943808": "personalized-tin-can-phone-wall-mount", "4639020105": "personalized-nursery-shelf",
+           "4634980046": "owala-name-plate", "4641495409": "italian-flag-embroidered-shirt",
+           "4641486426": "italian-flag-embroidered-shirt", "4643632964": "yoto-mini-wall-mount",
+           "4643633174": "yoto-mini-wall-mount", "4639472947": "tin-can-phone-number-cards",
+           "4639810278": "personalized-light-switch-guard", "4643024763": "personalized-tooth-fairy-box"}
+
+
+def short_title(t):
+    for full in ("Do Not Disturb, Already Disturbed", "Please Hold, Brain Buffering"):
+        if t.startswith(full):
+            return t.split(",")[0] + "," + t.split(",")[1]
+    return t.split(",")[0].strip()
+
+
+def lcard(lid, campaign="grid"):
+    x = LISTINGS[str(lid)]
+    page = LANDING.get(str(lid))
+    href = f"/{page}/" if page else etsy(lid, campaign)
+    ext = "" if page else ' rel="noopener"'
+    go = "See details" if page else "View on Etsy"
+    name = short_title(x["title"])
+    price = f"From ${x['price']:.2f}".replace(".00", "")
+    return (f'<a class="card" href="{href}"{ext}><img src="/img/l/{lid}.webp" width="{x["w"]}" height="{x["h"]}" '
+            f'alt="{e(name)}" loading="lazy" decoding="async">'
+            f'<div class="body"><h3>{e(name)}</h3><span class="price">{price}</span>'
+            f'<span class="go">{go} &rarr;</span></div></a>')
+
+
+def lgrid(ids, campaign="grid"):
+    return '<div class="grid">' + "".join(lcard(i, campaign) for i in ids) + "</div>"
+
+
+def by(pred):
+    return [k for k, x in LISTINGS.items() if pred(x)]
+
+
+def _office_groups():
+    off = by(lambda x: x["section"] == "Funny Office Gifts")
+    t = lambda i: LISTINGS[i]["title"]
+    signs = [i for i in off if "Desk Sign" in t(i)]
+    buddies = [i for i in off if "Desk Buddy" in t(i)]
+    pens = [i for i in off if "Pen Holder" in t(i)]
+    rest = [i for i in off if i not in signs + buddies + pens] + ["4643020304", "4639469777"]
+    return [("Funny desk signs", signs), ("Emotional support desk buddies", buddies),
+            ("Funny pen holders", pens), ("More office fun", rest)]
+
+
+CATS = [
+    dict(slug="kids-room", href="/kids-room/", label="Kids & nursery", og="4643632964",
+         title="Personalized Kids Room & Nursery Accessories | BottegaLayers",
+         desc="Personalized wall mounts, shelves and keepsakes for kids' rooms and nurseries: Tin Can phone mounts, Yoto Mini and Toniebox shelves, tooth fairy boxes and more.",
+         h1="Personalized kids' room & nursery accessories",
+         intro="""<p>Kids' rooms fill up fast with small gadgets: a first phone, an audio player, a sound machine, a box of collectible figures.
+We design wall mounts and shelves that give each one a home, up off the dresser and out of the way of little hands, with your child's name
+printed in a second color. Every piece is an original BottegaLayers design, made to order in the colors you pick.</p>""",
+         groups=[("Phone, audio player and device mounts", ["4637943808", "4639472947", "4643632964", "4643633174", "4636214134", "4639020105", "4634975781"]),
+                 ("Keepsakes and room details", ["4643024763", "4643029822", "4642167445", "4639810278"])],
+         faqs=[("Are these safe for kids' rooms?", "Our mounts and shelves screw to the wall so they stay put, and we keep them out of reach of toddlers where it matters. Small items like the tooth fairy box are for kids 3 and up with adult supervision."),
+               ("Can I order without a name?", "Yes. Almost every item has a plain option, or you can leave the personalization box blank."),
+               ("Do the device mounts fit my exact model?", "Each listing says which model it is made for, such as the Tin Can phone, Yoto Mini 4th Gen or Toniebox 1 and 2. If you are unsure, message us on Etsy before ordering.")]),
+    dict(slug="personalized-gifts", href="/personalized-gifts/", label="Personalized gifts", og="4634980046",
+         title="Personalized 3D Printed Gifts with Names | BottegaLayers",
+         desc="Custom name gifts, made to order: water bottle name plates, kids' room shelves, desk signs, ring dishes, plant markers and more, in your colors.",
+         h1="Personalized gifts with a name on them",
+         intro="""<p>A name turns an everyday object into a gift. These pieces all take personalization: type a name, a date or a short
+message on Etsy and we print it raised in a second color. They make easy birthday, teacher, coworker and new-baby gifts, and most
+cost less than a dinner out.</p>""",
+         groups=[("For kids and families", by(lambda x: x["section"] == "Personalized Gifts" and x["listing_id"] not in (4634980046, 4634984733, 4636577558, 4634979692, 4634980104))),
+                 ("For water bottles, cars and reading", ["4634980046", "4634984733", "4636577558", "4634979692"]),
+                 ("For home, desk and garden", ["4643012528", "4643031997", "4643031677", "4643040291", "4635709747", "4639810278", "4634980104"])],
+         faqs=[("How do I add the name?", "On the Etsy listing, type the name or text exactly as you want it in the personalization box. Most items also let you pick the main color and the color of the text."),
+               ("How long are names allowed to be?", "It depends on the item and is listed on each Etsy page, usually around 10 characters per line so the letters stay big and easy to read."),
+               ("Will I see a preview?", "For personalized orders we can send a preview to approve before we print. Just message us on Etsy if you want one.")]),
+    dict(slug="funny-office-gifts", href="/funny-office-gifts/", label="Funny office gifts", og="4643011814",
+         title="Funny Office Gifts: Desk Signs, Desk Buddies & Pen Holders | BottegaLayers",
+         desc="Funny desk signs, emotional support desk buddies and sarcastic pen holders. Cheap, made-to-order coworker gifts, Secret Santa ideas and boss gifts.",
+         h1="Funny office gifts for coworkers",
+         intro="""<p>For the coworker who has survived one meeting too many. Our desk signs, emotional support desk buddies and pen holders
+are 3D printed in bold colors with raised lettering, so they read from across the room and hold up on a busy desk. Most are under $20,
+which makes them easy Secret Santa, white elephant, new job and boss's day gifts. Want your own joke? The custom desk sign and custom pen
+holder take any text.</p>""",
+         groups=_office_groups(),
+         faqs=[("Can I make a desk sign with my own text?", "Yes. The custom desk sign and custom pen holder take your own text. Type it in the personalization box on Etsy."),
+               ("How big are the desk signs?", "They are sized to sit on a desk or monitor shelf without taking over. Exact sizes are on each Etsy listing."),
+               ("Are these good for Secret Santa?", "Yes. Most are under $20, ship quickly and come ready to give.")]),
+    dict(slug="funny-trinket-dishes", href="/funny-trinket-dishes/", label="Funny trinket dishes", og="4643019658",
+         title="Funny Ring Dishes & Trinket Trays | BottegaLayers",
+         desc="Funny ring dishes and trinket trays for rings, keys, hair ties and bobby pins. Heart and cloud shapes in pastel colors, plus a custom text dish.",
+         h1="Funny ring dishes & trinket trays",
+         intro="""<p>Rings by the sink, keys by the door, hair ties everywhere. These little dishes give the small stuff a place to land,
+with a joke printed right in the bottom. Heart, round and cloud shapes in soft colors, plus a custom version with any text you like.
+They make easy gifts for moms, sisters, best friends and bridesmaids.</p>""",
+         groups=[("Ring dishes and catchall trays", by(lambda x: x["section"] == "Funny Gifts" and x["listing_id"] != 4643020304))],
+         faqs=[("Can I put my own words on a dish?", "Yes. The custom text ring dish takes a name or short message."),
+               ("Are they waterproof?", "They are made of PLA plastic, fine near a sink for rings and jewelry. Wipe clean with a damp cloth; not dishwasher safe."),
+               ("Are they food safe?", "No. They are for rings, keys and trinkets, not food.")]),
+    dict(slug="plant-gifts", href="/plant-gifts/", label="Plant & garden", og="4643030282",
+         title="Plant Markers, Propagation Stations & Plant Gifts | BottegaLayers",
+         desc="Funny plant markers, herb garden markers, custom plant stakes, a fluted propagation station and display stands for brick flower sets. Gifts for plant lovers.",
+         h1="Plant markers & gifts for plant lovers",
+         intro="""<p>For the windowsill gardener and the person with too many cuttings in jars. Funny and herb plant markers, custom garden
+stakes with any text, a fluted propagation station for glass test tubes, and stands and vases that show off brick-built flower sets.</p>""",
+         groups=[("Plant markers", by(lambda x: x["section"] == "Funny Plant & Garden")),
+                 ("Propagation and display", ["4634851130", "4643013096", "4634980104"])],
+         faqs=[("Can the plant markers stay outside?", "They are printed in PLA, which works well indoors and in pots. Outdoors in full sun they can soften over time."),
+               ("Can I choose the words on the markers?", "Yes. The custom plant markers set takes any text, such as plant names or a garden name.")]),
+    dict(slug="italian-gifts", href="/italian-gifts/", label="Italian gifts", og="4641495409",
+         title="Minimalist Italian & Sicilian Gifts | BottegaLayers",
+         desc="Minimalist Italian gifts: an embroidered Italian flag sweatshirt and tee, an Italy outline stand, a Sicily Trinacria wall plaque and valet tray, and an Italian hand gesture bread clip.",
+         h1="Minimalist Italian & Sicilian gifts",
+         intro="""<p>Quiet nods to Italy and Sicily for people with Italian roots or a love for la dolce vita. A slim embroidered flag on a
+sweatshirt or tee, the Italian peninsula drawn in one line on a stand, the Sicilian Trinacria on a wall plaque and valet tray, and a
+pinched-fingers bread clip for anyone who talks with their hands.</p>""",
+         groups=[("Italian gifts", ["4641495409", "4641486426", "4634698132", "4634997841", "4635002898", "4639462340"])],
+         faqs=[("What is the Trinacria?", "The Trinacria is the symbol of Sicily: a head surrounded by three bent legs, standing for the island's three corners. It appears on the Sicilian flag."),
+               ("Are the shirts printed or embroidered?", "Embroidered. The slim red, white and green flag is stitched on the left chest.")]),
+]
+
+
+CAT_LINKS = [(c["label"], c["href"]) for c in CATS[:3]] + [("Map outline stands", "/state-outline-stand/")] + \
+    [(c["label"], c["href"]) for c in CATS[3:]] + [("Water bottle name plates", "/owala-name-plate/")]
 
 ORG = {
     "@context": "https://schema.org", "@type": "Organization", "name": "BottegaLayers",
@@ -79,6 +204,9 @@ def img_tag(name, alt, cls="", sizes="(max-width: 860px) 100vw, 560px", lazy=Tru
     w, h = dims.get(name, (w, h))
     c = f' class="{cls}"' if cls else ""
     ld = ' loading="lazy" decoding="async"' if lazy else ' fetchpriority="high"'
+    if name.startswith("l/"):
+        x = LISTINGS[name[2:]]
+        return f'<img{c} src="/img/{name}.webp" width="{x["w"]}" height="{x["h"]}" alt="{e(alt)}"{ld}>'
     return (f'<img{c} src="/img/{name}.webp" srcset="/img/{name}-sm.webp 640w, /img/{name}.webp 1200w" '
             f'sizes="{sizes}" width="{w}" height="{h}" alt="{e(alt)}"{ld}>')
 
@@ -120,6 +248,7 @@ def layout(path, title, desc, body, og="home", jsonld=()):
 <header class="site-head"><div class="wrap">
   <a class="brand" href="/"><img src="/img/wordmark.svg" width="221" height="46" alt="BottegaLayers"></a>
   <nav class="nav" aria-label="Main"><div class="nav-links">{nav}</div>
+  <details class="menu"><summary>Menu</summary><div>{nav}</div></details>
   <a class="btn small" href="{shop_link('nav')}" rel="noopener">Shop on Etsy</a></nav>
 </div></header>
 <main id="main">
@@ -128,12 +257,16 @@ def layout(path, title, desc, body, og="home", jsonld=()):
 <footer class="site-foot"><div class="wrap">
   <div class="cols">
     <div><h3>BottegaLayers</h3><p>Small-batch, personalized 3D printed gifts and home goods, designed and made to order in the USA.</p></div>
-    <div><h3>Popular</h3><ul>{foot_links}</ul></div>
+    <div><h3>Categories</h3><ul>{"".join(f'<li><a href="{h}">{l}</a></li>' for l, h in CAT_LINKS)}</ul></div>
+    <div><h3>Popular</h3><ul><li><a href="/personalized-tin-can-phone-wall-mount/">Tin Can phone wall mount</a></li>
+      <li><a href="/tin-can-phone-number-cards/">Tin Can phone number cards</a></li><li><a href="/yoto-mini-wall-mount/">Yoto Mini wall mount</a></li>
+      <li><a href="/personalized-nursery-shelf/">Nursery shelf</a></li><li><a href="/personalized-tooth-fairy-box/">Tooth fairy box</a></li>
+      <li><a href="/personalized-light-switch-guard/">Light switch guard</a></li><li><a href="/italian-flag-embroidered-shirt/">Italian flag shirts</a></li></ul></div>
     <div><h3>Shop</h3><ul><li><a href="{shop_link('footer')}" rel="noopener">Our Etsy shop</a></li>
       <li><a href="/#how-it-works">How ordering works</a></li><li><a href="/#faq">FAQ</a></li></ul></div>
   </div>
   <p class="fine">&copy; {datetime.date.today().year} BottegaLayers. All orders are placed and paid securely through Etsy.
-  Brand names such as Tin Can, Owala, Hatch, Nanit, Owlet, Toniebox and Kindle are used only to describe compatibility.
+  Brand names such as Tin Can, Yoto, Owala, HydroJug, Hatch, Nanit, Owlet, Toniebox and Kindle are used only to describe compatibility.
   We are not affiliated with or endorsed by those companies. Some product photos are digital mockups.</p>
 </div></footer>
 </body>
@@ -166,10 +299,23 @@ def card(p):
 
 
 # ---------------------------------------------------------------- home
+BESTSELLERS = ["4637943808", "4639472947", "4634980046", "4643632964", "4639020105", "4643011814", "4643012680", "4634230325"]
+CAT_TILES = [(c["label"], c["href"], c["og"], len([i for _, g in c["groups"] for i in g])) for c in CATS[:3]] + \
+    [("Map outline stands", "/state-outline-stand/", "4634218084", len(by(lambda x: x["section"] == "Map Outline Stands")))] + \
+    [(c["label"], c["href"], c["og"], len([i for _, g in c["groups"] for i in g])) for c in CATS[3:]]
+
+
+def cat_tile(t):
+    label, href, lid, n = t
+    x = LISTINGS[lid]
+    return (f'<a class="card" href="{href}"><img src="/img/l/{lid}.webp" width="{x["w"]}" height="{x["h"]}" alt="" loading="lazy" decoding="async">'
+            f'<div class="body"><h3>{e(label)}</h3><span class="price">{n} designs</span><span class="go">Browse &rarr;</span></div></a>')
+
+
 HOME_FAQ = [
     ("How do I order?", "Every product is sold through our Etsy shop, so checkout, payment and buyer protection are handled by Etsy. Pick a product here, then tap the button to open it on Etsy and add your personalization."),
     ("Can I choose the colors and the name?", "Yes. Most items let you pick the main color and a second color for the name, and type the name exactly as you want it in the personalization box on Etsy."),
-    ("How fast do you ship?", "Each piece is printed to order and usually ships within 1 to 2 business days from the USA."),
+    ("How fast do you ship?", "Each piece is printed to order and usually ships within a few business days from the USA. Each Etsy listing shows its current processing time."),
     ("What are the products made of?", "We print in PLA, a plant-based plastic, using fine layer settings for a clean, smooth finish."),
     ("Will it fit my device or bottle?", "We design each accessory around the product it is made for and list the measurements on every page. If you are unsure, send us a message on Etsy with your model and we will check for you."),
 ]
@@ -180,8 +326,8 @@ home_body = f"""
     <div class="kicker">Personalized 3D printed gifts</div>
     <h1>Made-to-order pieces with your name on them</h1>
     <p class="lead">BottegaLayers designs and prints personalized accessories for the things families use every day:
-    a wall mount for the kids' phone, a nursery shelf for the sound machine, a name plate for your water bottle,
-    outline stands of the places you love, and minimalist embroidered Italian flag apparel.</p>
+    wall mounts for the kids' phone and audio player, nursery shelves, water bottle name plates, funny desk signs
+    and trinket dishes, outline stands of the places you love, and minimalist Italian gifts.</p>
     <div class="ctas"><a class="btn" href="{shop_link('home-hero')}" rel="noopener">Shop on Etsy</a>
     <a class="btn ghost" href="#products">Browse products</a></div>
   </div>
@@ -189,9 +335,14 @@ home_body = f"""
 </div></section>
 
 <section class="alt" id="products"><div class="wrap">
-  <h2 class="center">Our products</h2>
-  <p class="sub center">Every design is our own and made to order. Tap a product for details, then order on Etsy.</p>
-  <div class="grid">{''.join(card(p) for p in PRODUCTS)}</div>
+  <h2 class="center">Shop by category</h2>
+  <p class="sub center">More than {len(LISTINGS)} original designs, all made to order. Pick a category, then order on Etsy.</p>
+  <div class="grid">{''.join(cat_tile(c) for c in CAT_TILES)}</div>
+</div></section>
+
+<section><div class="wrap">
+  <h2 class="center">Customer favorites</h2>
+  {lgrid(BESTSELLERS, "home-favorites")}
 </div></section>
 
 <section id="how-it-works"><div class="wrap">
@@ -200,7 +351,7 @@ home_body = f"""
     <div class="feature"><div class="icon">1</div><h3>Pick a design</h3><p>Choose the product, size and colors you like.</p></div>
     <div class="feature"><div class="icon">2</div><h3>Add your name</h3><p>Type the name in the personalization box on Etsy. Leave it blank for a plain version.</p></div>
     <div class="feature"><div class="icon">3</div><h3>We print it</h3><p>Your piece is printed to order with fine layers for a smooth finish.</p></div>
-    <div class="feature"><div class="icon">4</div><h3>It ships fast</h3><p>Most orders ship in 1 to 2 business days, with Etsy's buyer protection.</p></div>
+    <div class="feature"><div class="icon">4</div><h3>It ships fast</h3><p>Made to order and shipped within a few business days, with Etsy's buyer protection.</p></div>
   </div>
 </div></section>
 
@@ -224,7 +375,22 @@ home_body = f"""
 """
 
 # ---------------------------------------------------------------- landing pages
-def product_page(slug, title, desc, h1, crumb, og, gallery, price, bullets, cta_href, cta_text, body, faqs, related, cta2=None):
+def product_ld(lid, page_url):
+    x = LISTINGS[str(lid)]
+    return {"@context": "https://schema.org", "@type": "Product", "name": short_title(x["title"]),
+            "image": f"{DOMAIN}/img/l/{lid}.webp", "description": x["title"],
+            "brand": {"@type": "Brand", "name": "BottegaLayers"}, "url": page_url,
+            "offers": {"@type": "Offer", "price": f"{x['price']:.2f}", "priceCurrency": x.get("currency", "USD"),
+                       "availability": "https://schema.org/InStock", "url": x["url"].split("?")[0],
+                       "seller": {"@type": "Organization", "name": "BottegaLayers"}}}
+
+
+def cat_strip():
+    links = "".join(f'<a href="{h}">{e(l)}</a>' for l, h in CAT_LINKS)
+    return f'<section><div class="wrap"><h2 class="center">Shop by category</h2><div class="catlinks">{links}</div></div></section>'
+
+
+def product_page(slug, title, desc, h1, crumb, og, gallery, price, bullets, cta_href, cta_text, body, faqs, related, cta2=None, extra='', products=(), related_ids=()):
     path = f"/{slug}/"
     main_img, main_alt = gallery[0]
     thumbs = "".join(img_tag(n, a, sizes="(max-width: 860px) 33vw, 180px") for n, a in gallery[1:4])
@@ -242,10 +408,13 @@ def product_page(slug, title, desc, h1, crumb, og, gallery, price, bullets, cta_
   </div>
 </div>
 <section class="alt"><div class="wrap prose">{body}</div></section>
+{extra}
 <section><div class="wrap prose"><h2>Frequently asked questions</h2>{faq_html(faqs)}</div></section>
-<section class="alt"><div class="wrap"><h2>You may also like</h2><div class="grid">{''.join(card(p) for p in rel)}</div></div></section>
+<section class="alt"><div class="wrap"><h2>You may also like</h2>{lgrid(related_ids, slug) if related_ids else '<div class="grid">' + ''.join(card(p) for p in rel) + '</div>'}</div></section>
+{cat_strip()}
 """
-    return path, layout(path, title, desc, page, og=og, jsonld=(crumbs(crumb, path), faq_ld(faqs)))
+    lds = [crumbs(crumb, path), faq_ld(faqs)] + [product_ld(i, DOMAIN + path) for i in products]
+    return path, layout(path, title, desc, page, og=og, jsonld=lds)
 
 
 PAGES = []
@@ -262,7 +431,7 @@ tc_faq = [
 PAGES.append(product_page(
     "personalized-tin-can-phone-wall-mount",
     "Personalized Tin Can Phone Wall Mount with Name | BottegaLayers",
-    "A wall mount for the Tin Can kids phone with your child's name on top. Hidden screws, cord opening, custom colors. Made to order, ships in 1 to 2 days.",
+    "A wall mount for the Tin Can kids phone with your child's name on top. Hidden screws, cord opening, custom colors. Made to order in the USA.",
     "Personalized Tin Can Phone Wall Mount", "Tin Can phone wall mount", "tincan",
     [("tincan-room", PRODUCTS[0]["alt"]),
      ("tincan-jake", "Navy phone wall mount with the name Jake in orange, holding an orange kids phone in a boy's bedroom"),
@@ -290,10 +459,10 @@ Our personalized wall mount gives it a proper spot, at a height your child can r
 <tr><th>Name</th><td>Up to 10 characters, raised, in the color you choose</td></tr>
 <tr><th>Material</th><td>PLA, printed with fine layers for a smooth finish</td></tr>
 <tr><th>Mounting</th><td>2 screw holes (screws not included)</td></tr>
-<tr><th>Ships</th><td>In 1 to 2 business days from the USA</td></tr>
+<tr><th>Ships</th><td>Made to order, ships within a few business days from the USA</td></tr>
 </table>
 <p>It makes a sweet birthday or holiday gift paired with a new Tin Can phone, and a tidy upgrade if your child already has one.</p>""",
-    tc_faq, ["nursery", "tonie", "leash"]))
+    tc_faq, [], products=("4637943808",), related_ids=["4639472947", "4643632964", "4639020105", "4636214134"]))
 
 # Nursery shelf
 ns_faq = [
@@ -314,7 +483,7 @@ PAGES.append(product_page(
     "From $24 (plain) &middot; $28 with name",
     ["Fits Hatch Rest, Nanit, Owlet and most sound machines and monitors",
      "Baby's name raised on the scalloped front, in a second color",
-     "Shelf top 6.3 x 4.1 in, sticks out 4.1 in from the wall", "Cord slot at the back", "Ships in 1 to 2 business days"],
+     "Shelf top 6.3 x 4.1 in, sticks out 4.1 in from the wall", "Cord slot at the back", "Made to order in the USA"],
     etsy("4639020105", "nursery-page"), "Order on Etsy",
     """<h2>Get the sound machine off the dresser</h2>
 <p>Sound machines, night lights and baby monitor cameras work best up high, and they are safer away from little hands.
@@ -330,7 +499,7 @@ runs neatly down the wall. The scalloped front edge carries your little one's na
 <tr><th>Material</th><td>PLA, made to order in the USA</td></tr>
 </table>
 <p>Please check your device's size before ordering. Not sure? Message us on Etsy with the model and we will check for you.</p>""",
-    ns_faq, ["tincan", "tonie", "owala"]))
+    ns_faq, [], products=("4639020105",), related_ids=["4637943808", "4643632964", "4636214134", "4642167445"]))
 
 # Owala plate
 ow_faq = [
@@ -349,7 +518,7 @@ PAGES.append(product_page(
      ("owala-plates", "Three name plates reading Olivia, Mason and Ava in different colors")],
     "From $5",
     ["Fits Owala FreeSip bottles", "Name raised in a second color", "Pick plate and name colors to match your bottle",
-     "Great for sports teams, classrooms and coworkers", "Ships in 1 to 2 business days"],
+     "Great for sports teams, classrooms and coworkers", "Made to order in the USA"],
     etsy("4634980046", "owala-page"), "Order on Etsy",
     """<h2>Never mix up water bottles again</h2>
 <p>Everyone seems to carry the same bottle now, at practice, at school and at the office. Our custom name plate sits
@@ -360,10 +529,10 @@ gift for a whole team or class.</p>
 <tr><th>Fits</th><td>Owala FreeSip bottles</td></tr>
 <tr><th>Name</th><td>Raised letters in the color of your choice</td></tr>
 <tr><th>Material</th><td>PLA, printed to order</td></tr>
-<tr><th>Ships</th><td>In 1 to 2 business days from the USA</td></tr>
+<tr><th>Ships</th><td>Made to order, ships within a few business days from the USA</td></tr>
 </table>
 <p>Ordering several for a team? Add one to your cart per name, or message us on Etsy for a group order.</p>""",
-    ow_faq, ["cupholder", "tincan", "ereader"]))
+    ow_faq, [], products=("4634980046",), related_ids=["4634984733", "4636577558", "4643031677", "4643012528"]))
 
 # Outline stands
 st_faq = [
@@ -384,7 +553,7 @@ PAGES.append(product_page(
      ("stand-size", "Outline stand size chart showing small, medium and large")],
     "From $24 &middot; small, medium and large",
     ["US states and countries, more added often", "Thin, accurate outline on a round base",
-     "Three sizes, many colors", "Optional heart to mark a hometown", "Ships in 1 to 2 business days"],
+     "Three sizes, many colors", "Optional heart to mark a hometown", "Made to order in the USA"],
     shop_link("stand-page", "outline stand"), "See all stands on Etsy",
     """<h2>Your favorite place, drawn in one line</h2>
 <p>Each stand is a slim, accurate outline of a state or country standing on a round base. It reads as clean,
@@ -399,7 +568,8 @@ or where your family comes from.</p>
 for students heading out of state, and keepsakes for anyone proud of their roots.</p>
 <p><a href="{ca}">See the California stand</a> or <a href="{all}">browse every state and country in our Etsy shop</a>.</p>""".format(
         ca=etsy("4634218084", "stand-page-ca"), all=shop_link("stand-page-body", "outline stand")),
-    st_faq, ["owala", "tincan", "propagation"]))
+    st_faq, [], related_ids=["4641495409", "4634997841", "4635002898", "4639462340"],
+    extra='<section><div class="wrap"><h2>All map outline stands</h2>' + lgrid(by(lambda x: x["section"] == "Map Outline Stands"), "stand-page-grid") + '</div></section>'))
 
 
 # Italian flag shirts
@@ -439,8 +609,141 @@ dinner at nonna's, and it means something to anyone with Italian roots or a love
 <h2>Gift ideas</h2>
 <p>A thoughtful gift for Italian Americans, travelers who just got back from Italy, or anyone planning a trip:
 birthdays, Father's Day, Mother's Day, or a going-away present before a semester abroad.</p>""",
-    it_faq, ["stand", "owala", "tincan"],
+    it_faq, [], products=("4641495409", "4641486426"), related_ids=["4634698132", "4634997841", "4635002898", "4639462340"],
     cta2=(etsy("4641486426", "italian-shirt-page"), "Shop the T-shirt")))
+
+
+# Yoto Mini
+yo_faq = [
+    ("Which Yoto player do these fit?", "Both are made for the Yoto Mini 4th Gen. They fit it with the silicone Adventure Jacket on; without the jacket, drop in the two thin side shims we include."),
+    ("Can it stay plugged in?", "Yes. Both have cable notches in the side walls and a slot in the floor, so the player can charge while it sits in place."),
+    ("Wall mount or desk dock?", "The wall mount keeps the player up on the wall, off the nightstand. The desk dock sits on a shelf or nightstand and adds a card bin behind the player that holds about 25 cards."),
+    ("Can I leave off the name?", "Yes. Both come plain or with a name raised in a second color on the scalloped header."),
+    ("Is this made by Yoto?", "No. These are original BottegaLayers accessories made to fit. We are not affiliated with or endorsed by Yoto."),
+]
+PAGES.append(product_page(
+    "yoto-mini-wall-mount",
+    "Personalized Yoto Mini Wall Mount & Desk Dock (4th Gen) | BottegaLayers",
+    "A personalized wall mount and a desk dock with card storage for the Yoto Mini 4th Gen. Fits with the Adventure Jacket, cable stays plugged in, kid's name on top.",
+    "Personalized Yoto Mini Wall Mount & Desk Dock", "Yoto Mini wall mount & dock", "4643632964",
+    [("l/4643632964", "Personalized wall mount holding a Yoto Mini audio player with the name Ellie"),
+     ("l/4643633174", "Personalized desk dock with card storage for a Yoto Mini on a nightstand")],
+    "Wall mount from $20.99 &middot; Desk dock from $22.99",
+    ["Made for the Yoto Mini 4th Gen, with or without the Adventure Jacket (shims included)",
+     "Card slot, buttons, speaker and screen stay free to use", "Cable notches so it can stay plugged in",
+     "Your child's name on a scalloped header, in a second color", "Desk dock adds a card bin for about 25 cards"],
+    etsy("4643632964", "yoto-page"), "Shop the wall mount",
+    """<h2>A home for the little audio player</h2>
+<p>The Yoto Mini lives on nightstands, in car seats and in backpacks, and its cards end up everywhere. Our wall mount gives the
+player a fixed spot on the wall, at a height your child can reach, with the cable tucked out of the way. The desk dock keeps it
+on a nightstand or shelf and adds a bin for the cards right behind it, so bedtime stories are always in one place.</p>
+<h2>Details</h2>
+<table class="spec">
+<tr><th>Fits</th><td>Yoto Mini 4th Gen, with Adventure Jacket or bare (shims included)</td></tr>
+<tr><th>Wall mount</th><td>About 4.1 in wide x 4.6 in tall, 2 screws hidden behind the player</td></tr>
+<tr><th>Desk dock</th><td>About 3.5 in wide, card bin for about 25 cards with a thumb scoop</td></tr>
+<tr><th>Name</th><td>Optional, raised in a second color on the scalloped header</td></tr>
+<tr><th>Material</th><td>PLA, 3D printed to order in the USA</td></tr>
+</table>""",
+    yo_faq, [], cta2=(etsy("4643633174", "yoto-page"), "Shop the desk dock"),
+    products=("4643632964", "4643633174"), related_ids=["4636214134", "4637943808", "4639020105", "4643024763"]))
+
+# Tin Can number cards
+tcc_faq = [
+    ("How do kids who can't read use the cards?", "Each card has a big raised icon: heart, star, house, sun or flower. You decide who each icon stands for, like heart for Mom and house for Grandma."),
+    ("How do I add the names and numbers?", "Write the name and number on a sticker label and press it into the label pocket on the card. Swap the label anytime a number changes."),
+    ("How does the holder attach?", "It comes with a removable adhesive strip, so no drilling is needed. It also has two screw holes if you prefer screws."),
+    ("Does it match the Tin Can wall mount?", "Yes. The holder has the same scalloped top as our Tin Can phone wall mount, so they look like a set side by side."),
+]
+PAGES.append(product_page(
+    "tin-can-phone-number-cards",
+    "Kids Phone Number Cards for Tin Can Phone | BottegaLayers",
+    "Picture contact cards for kids' Tin Can phones: big raised icons for kids who can't read yet, a label pocket for each number, and a scalloped wall holder.",
+    "Kids Phone Number Cards for the Tin Can Phone", "Tin Can phone number cards", "4639472947",
+    [("l/4639472947", "Wall holder with picture contact cards for a kids phone")],
+    "From $12",
+    ["5 cards with big raised icons for kids who can't read yet", "Label pocket on each card for a name and number",
+     "Scalloped wall holder matches our Tin Can wall mount", "Removable adhesive strip included, or use screws",
+     "Cards about 3.3 x 1.9 in"],
+    etsy("4639472947", "tincan-cards-page"), "Order on Etsy",
+    """<h2>Help little ones call the right person</h2>
+<p>A first phone is only useful if your child knows who to call. These cards turn your family's numbers into pictures: a heart for
+Mom, a star for Dad, a house for Grandma. Kids match the picture, read off the number with your help, and soon dial on their own.
+The holder hangs next to the phone so the cards never wander off.</p>""",
+    tcc_faq, [], products=("4639472947",), related_ids=["4637943808", "4643632964", "4643024763", "4639810278"]))
+
+# Light switch guard
+sw_faq = [
+    ("Does it fit my switch?", "It fits standard rocker (paddle) light switches and mounts with your wall plate's own screws."),
+    ("Why a closed guard?", "Open guards can still be pressed from the bottom or sides. Ours covers the switch completely, so smart bulbs stay powered and little hands can't flip the lights."),
+    ("What can I put on it?", "Up to 2 lines of text, about 10 characters each, a small icon, or nothing at all."),
+    ("How far does it stick out?", "Less than 1/2 inch from the wall plate, with a flat top so it looks clean instead of bulky."),
+]
+PAGES.append(product_page(
+    "personalized-light-switch-guard",
+    "Personalized Light Switch Guard for Smart Bulbs | BottegaLayers",
+    "A fully closed rocker switch guard with custom text. Keeps smart bulbs powered and little hands off the lights. Slim, flat and mounts with your wall plate screws.",
+    "Personalized Light Switch Guard", "Light switch guard", "4639810278",
+    [("l/4639810278", "Personalized light switch guards in three styles with custom text")],
+    "From $14.99 &middot; 2 or 4 pack",
+    ["Fully closed cover for standard rocker switches", "Keeps smart bulbs on and kids off the switch",
+     "Up to 2 lines of custom text or an icon, or plain", "Mounts with your wall plate's screws",
+     "Sits under 1/2 in off the wall plate"],
+    etsy("4639810278", "switch-guard-page"), "Order on Etsy",
+    """<h2>Keep the lights on</h2>
+<p>Smart bulbs stop working the moment someone flips the wall switch. Our guard covers the whole rocker switch, so it can't be
+pressed from the front, bottom or sides, and the label tells everyone why: "Smart bulb, don't touch", a child's name, or anything you
+like. Parents use it to keep toddlers from playing with the lights, too.</p>""",
+    sw_faq, [], products=("4639810278",), related_ids=["4643012528", "4637943808", "4635709747", "4643632964"]))
+
+# Tooth fairy box
+tf_faq = [
+    ("How big is it?", "About 2.4 x 2.8 inches and 1.1 inches tall: small enough to slip under a pillow."),
+    ("Will the tooth fall out?", "No. The lid fits snugly with an inner lip, so the tooth stays inside until the tooth fairy arrives."),
+    ("Can I choose the colors?", "Yes. Pick the box color and the name color."),
+    ("Is it safe for young kids?", "It is a small item, meant for kids 3 and up with adult supervision."),
+]
+PAGES.append(product_page(
+    "personalized-tooth-fairy-box",
+    "Personalized Tooth Fairy Box with Name | BottegaLayers",
+    "A tooth-shaped keepsake box with your child's name inlaid in a second color. Put the lost tooth inside and leave it under the pillow for the tooth fairy.",
+    "Personalized Tooth Fairy Box", "Tooth fairy box", "4643024763",
+    [("l/4643024763", "Tooth-shaped tooth fairy box with the name Emma on the lid"),
+     ("l/4643029822", "Cloud-shaped tooth fairy drop-off dish on a nightstand")],
+    "From $16.99",
+    ["Tooth-shaped box with a snug lid", "Child's name inlaid flush in a second color",
+     "About 2.4 x 2.8 in, 1.1 in tall", "A keepsake for the first lost tooth"],
+    etsy("4643024763", "tooth-fairy-page"), "Order on Etsy",
+    """<h2>For the big moment</h2>
+<p>Losing a first tooth is a big deal. This little tooth-shaped box gives it a proper send-off: the tooth goes inside, the box goes
+under the pillow, and the tooth fairy knows exactly where to look. Afterwards it becomes a keepsake. Prefer a nightstand version?
+Our cloud-shaped tooth fairy drop-off dish does the same job.</p>""",
+    tf_faq, [], products=("4643024763",), related_ids=["4643029822", "4637943808", "4643632964", "4639472947"]))
+
+
+# ---------------------------------------------------------------- collection pages
+def collection_page(c):
+    path = c["href"]
+    ids = [i for _, g in c["groups"] for i in g]
+    secs = "".join(f'<h2>{e(h)}</h2>{lgrid(g, c["slug"])}' if len(c["groups"]) > 1 else lgrid(g, c["slug"])
+                   for h, g in c["groups"])
+    body = f"""
+<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> / {e(c['label'])}</nav></div>
+<section class="collection-head"><div class="wrap prose"><h1>{e(c['h1'])}</h1>{c['intro']}
+<p class="note">{len(ids)} designs. Every piece is ordered and paid for securely on Etsy.</p></div></section>
+<section class="alt"><div class="wrap collection">{secs}</div></section>
+<section><div class="wrap prose"><h2>Frequently asked questions</h2>{faq_html(c['faqs'])}</div></section>
+{cat_strip()}
+"""
+    item_list = {"@context": "https://schema.org", "@type": "ItemList", "name": c["h1"], "numberOfItems": len(ids),
+                 "itemListElement": [{"@type": "ListItem", "position": n + 1, "name": short_title(LISTINGS[i]["title"]),
+                                      "url": (DOMAIN + "/" + LANDING[i] + "/") if i in LANDING else LISTINGS[i]["url"].split("?")[0]}
+                                     for n, i in enumerate(ids)]}
+    return path, layout(path, c["title"], c["desc"], body, og=c["slug"], jsonld=(crumbs(c["label"], path), faq_ld(c["faqs"]), item_list))
+
+
+for _c in CATS:
+    PAGES.append(collection_page(_c))
 
 
 # ---------------------------------------------------------------- write
@@ -451,7 +754,7 @@ def write(rel, text):
 
 
 write("index.html", layout("/", "BottegaLayers | Personalized 3D Printed Gifts & Home Goods",
-                           "Original, made-to-order 3D printed gifts: a personalized Tin Can phone wall mount, nursery shelves, bottle name plates and state outline stands. Order on Etsy.",
+                           "Original, made-to-order 3D printed gifts: personalized Tin Can phone and Yoto Mini mounts, nursery shelves, water bottle name plates, funny office gifts and state outline stands.",
                            home_body, og="home", jsonld=({"@context": "https://schema.org", "@type": "WebSite",
                                                           "name": "BottegaLayers", "url": DOMAIN + "/"}, faq_ld(HOME_FAQ))))
 for path, text in PAGES:
@@ -463,6 +766,18 @@ write("404.html", layout("/404.html", "Page not found | BottegaLayers", "This pa
 urls = ["/"] + [p for p, _ in PAGES]
 write("sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
       "".join(f"  <url><loc>{DOMAIN}{u}</loc><lastmod>{TODAY}</lastmod></url>\n" for u in urls) + "</urlset>\n")
+try:
+    from PIL import Image
+    for name, lid in [(c["slug"], c["og"]) for c in CATS] + [(lid, lid) for lid in LISTINGS]:
+        dst = OUT / "img" / f"og-{name}.jpg"
+        src = OUT / "img" / "l" / f"{lid}.webp"
+        if dst.exists() or not src.exists() or (name == lid and not any(f'og-{lid}' in t for _, t in PAGES)):
+            continue
+        im = Image.open(src).convert("RGB"); w, h = im.size; nh = int(w * 630 / 1200)
+        top = max(0, (h - nh) // 2); im = im.crop((0, top, w, top + min(nh, h))).resize((1200, 630))
+        im.save(dst, quality=82)
+except ImportError:
+    pass
 write("robots.txt", f"User-agent: *\nAllow: /\n\nSitemap: {DOMAIN}/sitemap.xml\n")
 write("CNAME", "bottegalayers.com\n")
 print("built", len(urls), "pages into", OUT)
