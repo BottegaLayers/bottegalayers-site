@@ -63,6 +63,9 @@ NAV = [("Kids & nursery", "/kids-room/"),
 
 # All live Etsy listings (exported from the Etsy API into tools/listings.json).
 LISTINGS = {str(x["listing_id"]): x for x in json.load(open(Path(__file__).with_name("listings.json")))}
+for _x in LISTINGS.values():
+    _x["title"] = html.unescape(_x["title"])
+    _x.pop("description", None)
 # Listings that have their own landing page on this site.
 LANDING = {"4637943808": "personalized-tin-can-phone-wall-mount", "4639020105": "personalized-nursery-shelf",
            "4634980046": "owala-name-plate", "4641495409": "italian-flag-embroidered-shirt",
@@ -106,34 +109,47 @@ def _office_groups():
     signs = [i for i in off if "Desk Sign" in t(i)]
     buddies = [i for i in off if "Desk Buddy" in t(i)]
     pens = [i for i in off if "Pen Holder" in t(i)]
-    rest = [i for i in off if i not in signs + buddies + pens] + ["4643020304", "4639469777"]
+    rest = [i for i in off if i not in signs + buddies + pens] + ["4643020304", "4639469777", "4643880156"]
     return [("Funny desk signs", signs), ("Emotional support desk buddies", buddies),
             ("Funny pen holders", pens), ("More office fun", rest)]
 
 
+_DESIGN_ORDER = ["Moka Pot", "Lemon", "Mount Etna", "Sicily", "Italian Flag", "Little Italian Car", "Vintage Sports Car", "Retro Supercar", "Wedge Supercar"]
+_KIND_ORDER = ["Sweatshirt", "Shirt", "T-Shirt", "Hat"]
+def _apparel_key(i):
+    t = LISTINGS[i]["title"]
+    d = next((n for n, k in enumerate(_DESIGN_ORDER) if k in t.split(",")[0]), 99)
+    first = t.split(",")[0]
+    k = next((n for n, w in enumerate(_KIND_ORDER) if first.endswith(w)), 9)
+    return (d, k)
+ITALIAN_APPAREL = sorted(by(lambda x: x["section"] is None and "Embroidered" in x["title"]) + ["4641495409", "4641486426"], key=_apparel_key)
+
 CATS = [
     dict(slug="kids-room", href="/kids-room/", label="Kids & nursery", og="4643632964",
          title="Personalized Kids Room & Nursery Accessories | BottegaLayers",
-         desc="Personalized wall mounts, shelves and keepsakes for kids' rooms and nurseries: Tin Can phone mounts, Yoto Mini and Toniebox shelves, tooth fairy boxes and more.",
+         desc="Personalized wall mounts, shelves and keepsakes for kids' rooms and nurseries: Tin Can phone mounts, Yoto Mini and Toniebox shelves, kids camera mounts, squishy shelves and tooth fairy boxes.",
          h1="Personalized kids' room & nursery accessories",
          intro="""<p>Kids' rooms fill up fast with small gadgets: a first phone, an audio player, a sound machine, a box of collectible figures.
 We design wall mounts and shelves that give each one a home, up off the dresser and out of the way of little hands, with your child's name
 printed in a second color. Every piece is an original BottegaLayers design, made to order in the colors you pick.</p>""",
-         groups=[("Phone, audio player and device mounts", ["4637943808", "4639472947", "4643632964", "4643633174", "4636214134", "4639020105", "4634975781"]),
-                 ("Keepsakes and room details", ["4643024763", "4643029822", "4642167445", "4639810278"])],
+         groups=[("Phone, camera, audio player and device mounts", ["4637943808", "4639472947", "4643632964", "4643633174", "4636214134", "4643771280", "4639020105", "4634975781"]),
+                 ("Display shelves and desk organizers", ["4642167445", "4643777853", "4643771364"]),
+                 ("Keepsakes and room details", ["4643024763", "4643029822", "4639810278"])],
          faqs=[("Are these safe for kids' rooms?", "Our mounts and shelves screw to the wall so they stay put, and we keep them out of reach of toddlers where it matters. Small items like the tooth fairy box are for kids 3 and up with adult supervision."),
                ("Can I order without a name?", "Yes. Almost every item has a plain option, or you can leave the personalization box blank."),
                ("Do the device mounts fit my exact model?", "Each listing says which model it is made for, such as the Tin Can phone, Yoto Mini 4th Gen or Toniebox 1 and 2. If you are unsure, message us on Etsy before ordering.")]),
     dict(slug="personalized-gifts", href="/personalized-gifts/", label="Personalized gifts", og="4634980046",
          title="Personalized 3D Printed Gifts with Names | BottegaLayers",
-         desc="Custom name gifts, made to order: water bottle name plates, kids' room shelves, desk signs, ring dishes, plant markers and more, in your colors.",
+         desc="Custom name gifts, made to order: kids' room shelves, wine bottle coasters, first home run and hole in one ball stands, water bottle name plates and desk signs.",
          h1="Personalized gifts with a name on them",
          intro="""<p>A name turns an everyday object into a gift. These pieces all take personalization: type a name, a date or a short
 message on Etsy and we print it raised in a second color. They make easy birthday, teacher, coworker and new-baby gifts, and most
 cost less than a dinner out.</p>""",
-         groups=[("For kids and families", by(lambda x: x["section"] == "Personalized Gifts" and x["listing_id"] not in (4634980046, 4634984733, 4636577558, 4634979692, 4634980104))),
-                 ("For water bottles, cars and reading", ["4634980046", "4634984733", "4636577558", "4634979692"]),
-                 ("For home, desk and garden", ["4643012528", "4643031997", "4643031677", "4643040291", "4635709747", "4639810278", "4634980104"])],
+         groups=[("For kids and families", ["4637943808", "4643632964", "4643633174", "4639020105", "4636214134", "4643771280", "4643777853", "4643771364", "4642167445", "4643024763", "4639472947"]),
+                 ("For couples, home and holidays", ["4643883751", "4643886291", "4643883617", "4643777955", "4643770730", "4643771178", "4635709747", "4639810278"]),
+                 ("Sports keepsake display stands", ["4643793456", "4643800487", "4643793572"]),
+                 ("For water bottles, cars and reading", ["4634980046", "4634984733", "4643771442", "4636577558", "4634979692", "4643778045"]),
+                 ("For desk and garden", ["4643012528", "4643031997", "4643031677", "4643040291", "4634980104", "4634975781"])],
          faqs=[("How do I add the name?", "On the Etsy listing, type the name or text exactly as you want it in the personalization box. Most items also let you pick the main color and the color of the text."),
                ("How long are names allowed to be?", "It depends on the item and is listed on each Etsy page, usually around 10 characters per line so the letters stay big and easy to read."),
                ("Will I see a preview?", "For personalized orders we can send a preview to approve before we print. Just message us on Etsy if you want one.")]),
@@ -156,7 +172,7 @@ holder take any text.</p>""",
          intro="""<p>Rings by the sink, keys by the door, hair ties everywhere. These little dishes give the small stuff a place to land,
 with a joke printed right in the bottom. Heart, round and cloud shapes in soft colors, plus a custom version with any text you like.
 They make easy gifts for moms, sisters, best friends and bridesmaids.</p>""",
-         groups=[("Ring dishes and catchall trays", by(lambda x: x["section"] == "Funny Gifts" and x["listing_id"] != 4643020304))],
+         groups=[("Ring dishes and catchall trays", by(lambda x: x["section"] == "Funny Gifts" and x["listing_id"] not in (4643020304, 4643041995, 4643030282, 4643040291)))],
          faqs=[("Can I put my own words on a dish?", "Yes. The custom text ring dish takes a name or short message."),
                ("Are they waterproof?", "They are made of PLA plastic, fine near a sink for rings and jewelry. Wipe clean with a damp cloth; not dishwasher safe."),
                ("Are they food safe?", "No. They are for rings, keys and trinkets, not food.")]),
@@ -166,20 +182,24 @@ They make easy gifts for moms, sisters, best friends and bridesmaids.</p>""",
          h1="Plant markers & gifts for plant lovers",
          intro="""<p>For the windowsill gardener and the person with too many cuttings in jars. Funny and herb plant markers, custom garden
 stakes with any text, a fluted propagation station for glass test tubes, and stands and vases that show off brick-built flower sets.</p>""",
-         groups=[("Plant markers", by(lambda x: x["section"] == "Funny Plant & Garden")),
+         groups=[("Plant markers", ["4643030282", "4643041995", "4643040291"]),
                  ("Propagation and display", ["4634851130", "4643013096", "4634980104"])],
          faqs=[("Can the plant markers stay outside?", "They are printed in PLA, which works well indoors and in pots. Outdoors in full sun they can soften over time."),
                ("Can I choose the words on the markers?", "Yes. The custom plant markers set takes any text, such as plant names or a garden name.")]),
     dict(slug="italian-gifts", href="/italian-gifts/", label="Italian gifts", og="4641495409",
-         title="Minimalist Italian & Sicilian Gifts | BottegaLayers",
-         desc="Minimalist Italian gifts: an embroidered Italian flag sweatshirt and tee, an Italy outline stand, a Sicily Trinacria wall plaque and valet tray, and an Italian hand gesture bread clip.",
+         title="Minimalist Italian & Sicilian Gifts and Embroidered Apparel | BottegaLayers",
+         desc="Minimalist embroidered Italian shirts, sweatshirts and hats (moka pot, lemon, Mount Etna, Sicily, retro Italian cars) plus Trinacria decor and Italy coasters.",
          h1="Minimalist Italian & Sicilian gifts",
-         intro="""<p>Quiet nods to Italy and Sicily for people with Italian roots or a love for la dolce vita. A slim embroidered flag on a
-sweatshirt or tee, the Italian peninsula drawn in one line on a stand, the Sicilian Trinacria on a wall plaque and valet tray, and a
-pinched-fingers bread clip for anyone who talks with their hands.</p>""",
-         groups=[("Italian gifts", ["4641495409", "4641486426", "4634698132", "4634997841", "4635002898", "4639462340"])],
-         faqs=[("What is the Trinacria?", "The Trinacria is the symbol of Sicily: a head surrounded by three bent legs, standing for the island's three corners. It appears on the Sicilian flag."),
-               ("Are the shirts printed or embroidered?", "Embroidered. The slim red, white and green flag is stitched on the left chest.")]),
+         intro="""<p>Quiet nods to Italy and Sicily for people with Italian roots or a love for la dolce vita. Small, clean embroidery on tees,
+crewnecks and dad hats: a moka pot, a Sicilian lemon, Mount Etna, the outline of Sicily, a slim Italian flag and classic Italian-style cars.
+Plus 3D printed pieces for the home: the Sicilian Trinacria on a wall plaque and valet tray, an Italy coaster set, the peninsula drawn in one
+line on a stand, and a pinched-fingers bread clip for anyone who talks with their hands.</p>""",
+         groups=[("Embroidered tees, sweatshirts and hats", ITALIAN_APPAREL),
+                 ("Italian and Sicilian home gifts", ["4643884661", "4634997841", "4635002898", "4634698132", "4639462340"])],
+         faqs=[("Are the shirts printed or embroidered?", "Embroidered. Each design is stitched small on the left chest of the tee or crewneck, or on the front of the hat."),
+               ("Who makes the apparel?", "Our embroidered apparel is stitched to order by our production partner and ships directly to you. The 3D printed pieces are made on our own printers."),
+               ("What is the Trinacria?", "The Trinacria is the symbol of Sicily: a head surrounded by three bent legs, standing for the island's three corners. It appears on the Sicilian flag."),
+               ("What sizes are available?", "Sizes and colors are listed on each Etsy page, along with a size chart.")]),
 ]
 
 
@@ -268,7 +288,7 @@ def layout(path, title, desc, body, og="home", jsonld=()):
       <li><a href="/#how-it-works">How ordering works</a></li><li><a href="/#faq">FAQ</a></li></ul></div>
   </div>
   <p class="fine">&copy; {datetime.date.today().year} BottegaLayers. All orders are placed and paid securely through Etsy.
-  Brand names such as Tin Can, Yoto, Owala, HydroJug, Hatch, Nanit, Owlet, Toniebox and Kindle are used only to describe compatibility.
+  Brand names such as Tin Can, Yoto, Owala, HydroJug, Hatch, Nanit, Owlet, Toniebox, Kindle, Stickerbox, Camp Snap, Nex Playground and Tesla are used only to describe compatibility.
   We are not affiliated with or endorsed by those companies. Some product photos are digital mockups.</p>
 </div></footer>
 </body>
