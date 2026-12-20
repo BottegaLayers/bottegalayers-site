@@ -90,7 +90,7 @@ function itemDetail(item) {
 // ---------------------------------------------------------------- state
 const S = { session: null, today: null, queue: null, orders: null, printers: null, trends: null, ps: null, showSched: false, view: "today",
   orderTab: "board", timers: [], plates: null, ops: null, calOff: 0, calSel: null, calScroll: null,
-  ideaF: { who: "", status: "", q: "" } };
+  ideaF: { who: "", status: "", q: "" }, printerF: (() => { try { return localStorage.getItem("hq-printer-filter") || ""; } catch { return ""; } })() };
 const NAV = [
   ["today", "Today", "Today"], ["orders", "Orders", "Orders"], ["queue", "Print queue", "Queue"], ["ideas", "Ideas", "Ideas"],
   ["ops", "Agents & jobs", "Jobs"], ["printers", "Printers", null],
@@ -351,6 +351,8 @@ function printerCard(p, compact) {
   if (!p) return h("div", { class: "card" }, h("div", { class: "card-h" }, h("h2", { text: "Printer" })),
     h("div", { class: "empty", text: "No printer status yet. It appears after the first Mac sync." }));
   const s = p.status || {};
+  if (s.setup === "pending") return h("div", { class: "card" }, h("div", { class: "card-h" }, h("h2", { text: p.name }), h("span", { class: "pill", text: "Not connected" })),
+    h("div", { class: "sub", text: "Once it's on the Wi-Fi, the Raspberry Pi gets set up to watch it too, and its status shows here." }));
   const st = s.state || "UNKNOWN";
   const label = { RUNNING: "Printing", PREPARE: "Preparing", PAUSE: "Paused", FINISH: "Finished", FAILED: "Failed", IDLE: "Idle", OFFLINE: "Offline" }[st] || st;
   const stale = Date.now() - new Date(p.updated_at) > 30 * 60000;
@@ -448,7 +450,7 @@ function viewToday() {
         plan.last ? h("div", { class: "sub", style: { marginTop: "8px" }, text: `Everything printed by ~${fmtWhen(plan.last)}, on your print schedule.` }) : null,
         tips.map((t) => h("div", { class: "tip", text: t }))),
       h("div", { class: "grid", style: { alignContent: "start" } },
-        printerCard(printer, true),
+        (T.printers || []).length > 1 ? T.printers.map((p) => printerCard(p, false)) : printerCard(printer, true),
         h("section", { class: "card" },
           h("div", { class: "card-h" }, h("h2", { text: "Needs you" }), h("span", { class: "sub", text: todo.length ? `${todo.length}` : "" })),
           todo.length ? todo.slice(0, 8).map(([c, t, d]) => h("div", { class: "todo" }, h("span", { class: `dot ${c}` }),
@@ -670,87 +672,112 @@ function plateMinutes(p, sched) {
   return items.length ? Math.max(...items.map((l) => lineMinutes(l, sched))) : (sched && sched.default_min) || 120;
 }
 function plateShort(name) { return String(name || "Plate").replace(/^plate\s+/i, "").trim(); }
-// Builds the calendar: past plates from the printer's start/finish events, the plate printing now,
-// then planned plates (in queue order) and items not on a plate yet, timed on Alessandro's print schedule.
+function printerList() {
+  const ps = (S.plates && S.plates.printers) || (S.today && S.today.printers) || [];
+  return ps.length ? ps : [{ name: "P1S", status: {} }];
+}
+const printerShort = (name, i) => (printerList().length > 1 ? `P${i + 1}` : name);
+function printerState(pr) {
+  const st = (pr && pr.status) || {};
+  if (st.setup === "pending") return ["gray", "not connected yet"];
+  if (["RUNNING", "PREPARE"].includes(st.state)) return ["green", `printing${st.minutes_left ? `, ${fmtDur(st.minutes_left)} left` : ""}`];
+  if (st.state === "PAUSE") return ["amber", "paused"];
+  if (st.state === "FAILED") return ["red", "failed"];
+  if (pr && pr.updated_at && Date.now() - new Date(pr.updated_at) > 30 * 60000) return ["gray", "no recent status"];
+  return ["blue", "free"];
+}
+// Builds the calendar for every printer: past plates from each printer's start/finish events, the plate printing now,
+// then planned plates (in queue order) and items not on a plate yet. A plate pinned to a printer waits for that printer;
+// an unpinned plate or item goes to whichever printer is free first. "Don't start before" times are respected.
 function calBlocks() {
   const P = S.plates || {};
   const plates = P.plates || [];
   const lines = S.queue || [];
-  // a "started" right after a pause of the same job is a resume, not a new plate
-  const evs = (P.runs || (S.printers && S.printers.events) || []).slice().sort((a, b) => new Date(a.at) - new Date(b.at))
-    .filter((e, i, arr) => {
+  const printers = printerList();
+  const names = printers.map((p) => p.name);
+  const all = (P.runs || (S.printers && S.printers.events) || []).slice().sort((a, b) => new Date(a.at) - new Date(b.at));
+  const sched = S.ps && S.ps.schedule;
+  const swap = (sched && sched.swap_min) || 10;
+  const now = new Date();
+  const blocks = [], used = new Set(), free = {};
+  printers.forEach((pr) => {
+    const st = pr.status || {};
+    const running = ["RUNNING", "PAUSE", "PREPARE"].includes(st.state);
+    // a "started" right after a pause of the same job is a resume, not a new plate
+    const evs = all.filter((e) => (e.printer || names[0]) === pr.name).filter((e, i, arr) => {
       if (e.event !== "started") return true;
       const prev = arr.slice(0, i).reverse().find((x) => x.event === "started" || x.event === "finished" || x.event === "failed");
       return !(prev && prev.event === "started" && prev.job === e.job);
     });
-  const printer = ((S.today && S.today.printers) || [])[0];
-  const st = (printer && printer.status) || {};
-  const running = ["RUNNING", "PAUSE", "PREPARE"].includes(st.state);
-  const sched = S.ps && S.ps.schedule;
-  const swap = (sched && sched.swap_min) || 10;
-  const now = new Date();
-  const blocks = [], used = new Set();
-  evs.forEach((e, i) => {
-    if (e.event !== "started") return;
-    let end = null, kind = "done";
-    for (let j = i + 1; j < evs.length; j++) {
-      const f = evs[j];
-      if (f.event === "started") { end = new Date(f.at); kind = "done"; break; }
-      if ((f.event === "finished" || f.event === "failed") && f.job === e.job) { end = new Date(f.at); kind = f.event === "failed" ? "failed" : "done"; break; }
+    evs.forEach((e, i) => {
+      if (e.event !== "started") return;
+      let end = null, kind = "done";
+      for (let j = i + 1; j < evs.length; j++) {
+        const f = evs[j];
+        if (f.event === "started") { end = new Date(f.at); break; }
+        if ((f.event === "finished" || f.event === "failed") && f.job === e.job) { end = new Date(f.at); kind = f.event === "failed" ? "failed" : "done"; break; }
+      }
+      if (!end) {
+        if (!running || normJob(st.job) !== normJob(e.job)) return;
+        end = new Date(now.getTime() + (st.minutes_left || 0) * 60000); kind = "printing";
+      }
+      const plate = plates.find((p) => (!p.printer || p.printer === pr.name) && plateMatches(p, e.job));
+      if (plate) used.add(plate.id);
+      // "finished" may only be logged when the next plate starts; cap at the plate's expected time (else 4 h)
+      let est = false;
+      if (kind !== "printing") {
+        const startNext = evs.some((x) => x.event === "started" && Math.abs(new Date(x.at) - end) < 3 * 60000);
+        const expect = ((plate && plate.minutes) || 240) * 1.15 * 60000;
+        if (startNext && end - new Date(e.at) > expect) { end = new Date(new Date(e.at).getTime() + expect); est = true; }
+      }
+      blocks.push({ key: `run-${pr.name}-${e.at}`, kind, start: new Date(e.at), end, est, title: plate ? plate.name : e.job, plate, job: e.job,
+        printer: pr.name, pct: kind === "printing" ? st.progress_pct : null });
+    });
+    if (running && !blocks.some((b) => b.kind === "printing" && b.printer === pr.name)) {
+      const plate = plates.find((p) => p.status === "printing" && (p.printer || names[0]) === pr.name) || plates.find((p) => plateMatches(p, st.job));
+      const left = st.minutes_left || 0, pct = Number(st.progress_pct || 0);
+      const start = plate && plate.started_at ? new Date(plate.started_at)
+        : new Date(now.getTime() - (pct > 0 && pct < 100 ? (left * pct) / (100 - pct) : 30) * 60000);
+      if (plate) used.add(plate.id);
+      blocks.push({ key: `run-${pr.name}-now`, kind: "printing", start, end: new Date(now.getTime() + left * 60000), title: plate ? plate.name : st.job || "Printing now",
+        plate, job: st.job, printer: pr.name, pct: st.progress_pct });
     }
-    if (!end) {
-      if (!running || normJob(st.job) !== normJob(e.job)) return;
-      end = new Date(now.getTime() + (st.minutes_left || 0) * 60000); kind = "printing";
-    }
-    const plate = plates.find((p) => plateMatches(p, e.job));
-    if (plate) used.add(plate.id);
-    // The printer only reports "finished" when it notices; if that came with the next start, the plate may have sat
-    // done for hours. Cap it at its expected print time (plate time, else 4 h).
-    let est = false;
-    if (kind !== "printing") {
-      const startNext = evs.some((x) => x.event === "started" && Math.abs(new Date(x.at) - end) < 3 * 60000);
-      const expect = ((plate && plate.minutes) || 240) * 1.15 * 60000;
-      if (startNext && end - new Date(e.at) > expect) { end = new Date(new Date(e.at).getTime() + expect); est = true; }
-    }
-    blocks.push({ key: `run-${e.at}`, kind, start: new Date(e.at), end, est, title: plate ? plate.name : e.job, plate, job: e.job,
-      pct: kind === "printing" ? st.progress_pct : null });
+    free[pr.name] = running ? new Date(now.getTime() + (st.minutes_left || 0) * 60000) : now;
   });
-  if (running && !blocks.some((b) => b.kind === "printing")) {
-    const plate = plates.find((p) => p.status === "printing") || plates.find((p) => plateMatches(p, st.job));
-    const left = st.minutes_left || 0, pct = Number(st.progress_pct || 0);
-    const start = plate && plate.started_at ? new Date(plate.started_at)
-      : new Date(now.getTime() - (pct > 0 && pct < 100 ? (left * pct) / (100 - pct) : 30) * 60000);
-    if (plate) used.add(plate.id);
-    blocks.push({ key: "run-now", kind: "printing", start, end: new Date(now.getTime() + left * 60000), title: plate ? plate.name : st.job || "Printing now",
-      plate, job: st.job, pct: st.progress_pct });
+  // a plate marked printing that no printer reports (e.g. not connected yet) still holds its printer
+  for (const p of plates.filter((x) => x.status === "printing" && !used.has(x.id))) {
+    const pr = names.includes(p.printer) ? p.printer : names[0];
+    const start = p.started_at ? new Date(p.started_at) : now;
+    const end = new Date(Math.max(now.getTime() + 10 * 60000, start.getTime() + plateMinutes(p, sched) * 60000));
+    blocks.push({ key: `plate-${p.id}`, kind: "printing", start, end, title: p.name, plate: p, printer: pr });
+    used.add(p.id); free[pr] = end > free[pr] ? end : free[pr];
   }
-  let free = running ? new Date(now.getTime() + (st.minutes_left || 0) * 60000) : now;
-  const plan = (key, kind, title, min, extra) => {
-    const start = nextStart(free, sched);
+  const pick = (pinned, after) => {
+    const cands = names.includes(pinned) ? [pinned] : names;
+    let best = cands[0], bestT = null;
+    for (const n of cands) { const t = nextStart(new Date(Math.max(free[n], after || 0)), sched); if (!bestT || t < bestT) { best = n; bestT = t; } }
+    return [best, bestT];
+  };
+  const place = (key, kind, title, min, pinned, after, extra) => {
+    const [pr, start] = pick(pinned, after);
     const end = new Date(start.getTime() + (swap + min) * 60000);
-    blocks.push({ key, kind, start, end, title, min, ...extra });
-    free = end;
-    return end;
+    blocks.push({ key, kind, start, end, title, min, printer: pr, ...extra(end) });
+    free[pr] = end;
   };
   for (const p of plates.filter((x) => x.status === "planned" && !used.has(x.id)).sort((a, b) => a.position - b.position)) {
     const items = p.items || [];
-    const start = nextStart(free, sched);
-    const end = new Date(start.getTime() + (swap + plateMinutes(p, sched)) * 60000);
-    plan(`plate-${p.id}`, "planned", p.name, plateMinutes(p, sched), { plate: p,
+    place(`plate-${p.id}`, "planned", p.name, plateMinutes(p, sched), p.printer, p.start_after ? new Date(p.start_after) : null, (end) => ({ plate: p,
       late: items.some((l) => l.ship_by && end > new Date(l.ship_by)),
-      waiting: items.some((l) => ["new", "proof_sent", "hold"].includes(l.stage)) });
+      waiting: items.some((l) => ["new", "proof_sent", "hold"].includes(l.stage)) }));
   }
   const plated = new Set(plates.flatMap((p) => (p.items || []).map((l) => l.id)));
   const rank = { to_print: 1, proof_sent: 2, new: 3 };
   const loose = lines.filter((l) => l.stage in rank && !l.pod && !plated.has(l.id) && !(l.plates || []).length)
     .sort((a, b) => rank[a.stage] - rank[b.stage] || a.position - b.position);
-  for (const l of loose) {
-    const min = lineMinutes(l, sched);
-    const end = new Date(nextStart(free, sched).getTime() + (swap + min) * 60000);
-    plan(`line-${l.id}`, "loose", `${l.buyer || "Buyer"}: ${shortTitle(l.item)}`, min, { line: l,
-      late: l.ship_by ? end > new Date(l.ship_by) : false, waiting: l.stage !== "to_print" });
-  }
-  return { blocks, last: free > now ? free : null, loose, plates };
+  for (const l of loose) place(`line-${l.id}`, "loose", `${l.buyer || "Buyer"}: ${shortTitle(l.item)}`, lineMinutes(l, sched), null, null,
+    (end) => ({ line: l, late: l.ship_by ? end > new Date(l.ship_by) : false, waiting: l.stage !== "to_print" }));
+  const lastT = Math.max(...Object.values(free).map((d) => d.getTime()));
+  return { blocks, last: lastT > now.getTime() ? new Date(lastT) : null, loose, plates, printers };
 }
 function viewQueue() {
   const phone = window.innerWidth < 820;
@@ -759,17 +786,22 @@ function viewQueue() {
   const first = addDays(today, (phone ? 0 : -1) + (S.calOff || 0));
   const days = Array.from({ length: nDays }, (_, i) => addDays(first, i));
   const C = calBlocks();
+  const names = C.printers.map((p) => p.name);
+  if (S.printerF && !names.includes(S.printerF)) S.printerF = "";
+  const lanes = S.printerF ? [S.printerF] : names;
+  const shown = C.blocks.filter((b) => lanes.includes(b.printer));
   const sched = (S.ps && S.ps.schedule) || {};
   const nav = (label, aria, fn) => h("button", { class: "btn small", type: "button", "aria-label": aria, text: label, onclick: () => { fn(); render(); } });
-  const lateN = C.blocks.filter((b) => b.late).length;
-  const next = C.blocks.find((b) => b.kind === "planned" || b.kind === "loose");
-  const now = C.blocks.find((b) => b.kind === "printing");
-  const summary = [
-    now ? `Printing ${plateShort(now.title)} until ${hm(now.end)} ET` : "Printer is free",
-    next ? `next: ${plateShort(next.title)} ${dowShort(next.start)} ${hm(next.start)} ET` : null,
-    C.last ? `everything printed by ~${dowShort(C.last)} ${hm(C.last)} ET` : null,
-  ].filter(Boolean).join(" · ");
+  const lateN = shown.filter((b) => b.late).length;
+  const sumFor = (n, i) => {
+    const bs = shown.filter((b) => b.printer === n);
+    const now = bs.find((b) => b.kind === "printing");
+    const next = bs.find((b) => b.kind === "planned" || b.kind === "loose");
+    return `${C.printers.length > 1 ? `${printerShort(n, i)} (${n}): ` : ""}${now ? `printing ${plateShort(now.title)} until ${dowShort(now.end) === "today" ? "" : dowShort(now.end) + " "}${hm(now.end)}` : "free"}${next ? `, next ${plateShort(next.title)} ${dowShort(next.start)} ${hm(next.start)}` : ""}`;
+  };
+  const summary = lanes.map((n) => sumFor(n, names.indexOf(n))).join(" · ") + (C.last && !S.printerF ? ` · all done ~${dowShort(C.last)} ${hm(C.last)} ET` : " ET");
   const plateCount = C.plates.filter((p) => ["planned", "printing"].includes(p.status)).length;
+  const multi = lanes.length > 1;
   const body = h("div", { class: "cal-scroll", id: "calscroll" },
     h("div", { class: "cal-head", style: { gridTemplateColumns: `52px repeat(${nDays}, minmax(0,1fr))` } },
       h("div", { class: "gut etlabel", text: "ET" }),
@@ -778,11 +810,12 @@ function viewQueue() {
         return h("div", { class: "dh" + (d === today ? " today" : "") },
           h("span", { text: dt.toLocaleDateString("en-US", { timeZone: TZ, weekday: "short" }) }),
           h("b", { text: dt.toLocaleDateString("en-US", { timeZone: TZ, day: "numeric" }) }),
-          h("span", { class: "mon", text: dt.toLocaleDateString("en-US", { timeZone: TZ, month: "short" }) }));
+          h("span", { class: "mon", text: dt.toLocaleDateString("en-US", { timeZone: TZ, month: "short" }) }),
+          multi ? h("div", { class: "lanelbl" }, lanes.map((n) => h("span", { text: printerShort(n, names.indexOf(n)) }))) : null);
       })),
     h("div", { class: "cal-grid", style: { gridTemplateColumns: `52px repeat(${nDays}, minmax(0,1fr))`, height: `${24 * HOUR_PX}px` } },
       h("div", { class: "gut hours" }, Array.from({ length: 24 }, (_, i) => h("span", { style: { top: `${i * HOUR_PX}px` }, text: i ? `${i % 12 || 12} ${i < 12 ? "AM" : "PM"}` : "" }))),
-      days.map((d) => dayCol(d, C.blocks, sched, d === today))));
+      days.map((d) => dayCol(d, shown, sched, d === today, lanes))));
   body.addEventListener("scroll", () => { S.calScroll = body.scrollTop; }, { passive: true });
   requestAnimationFrame(() => {
     const el = $("#calscroll");
@@ -790,6 +823,12 @@ function viewQueue() {
     if (S.calScroll != null) el.scrollTop = S.calScroll;
     else { const hr = Number(new Date().toLocaleString("en-US", { timeZone: TZ, hour: "numeric", hourCycle: "h23" })); el.scrollTop = Math.max(0, (hr - 3) * HOUR_PX); }
   });
+  const chip = (val, label, pr) => {
+    const [dot, txt] = pr ? printerState(pr) : [null, null];
+    return h("button", { class: "tab" + ((S.printerF || "") === val ? " on" : ""), type: "button", "aria-pressed": String((S.printerF || "") === val),
+      onclick: () => { S.printerF = val; try { localStorage.setItem("hq-printer-filter", val); } catch {} render(); } },
+      dot ? h("span", { class: `dot ${dot}`, "aria-hidden": "true" }) : null, label, txt ? h("span", { class: "chipsub", text: ` · ${txt}` }) : null);
+  };
   return h("div", {},
     h("div", { class: "head" },
       h("div", {}, h("div", { class: "eyebrow", text: "Print plates by time of day · Eastern time (ET)" }), h("h1", { text: "Print queue" })),
@@ -799,28 +838,31 @@ function viewQueue() {
         nav("→", "Later days", () => { S.calOff = (S.calOff || 0) + nDays; }),
         S.plates ? h("button", { class: "btn small primary", type: "button", text: "+ New plate", onclick: () => newPlate() }) : null,
         h("button", { class: "btn small", type: "button", text: S.showSched ? "Close schedule" : "Print schedule", onclick: () => { S.showSched = !S.showSched; render(); } }))),
+    C.printers.length > 1 ? h("div", { class: "tabs" }, chip("", "All printers"), C.printers.map((p, i) => chip(p.name, `${printerShort(p.name, i)} · ${p.name}`, p))) : null,
     h("div", { class: "tip calsum", text: summary + (lateN ? ` · ${lateN} ${lateN === 1 ? "plate misses" : "plates miss"} a ship-by date` : "") }),
     S.showSched ? scheduleEditor() : null,
-    S.plates ? null : h("div", { class: "note", text: "Plates are almost ready: one database step is still waiting. Until then each item shows as its own block." }),
     h("div", { class: "calwrap" },
       h("div", { class: "card calcard" }, body,
         h("div", { class: "legend" },
           [["done", "Printed"], ["printing", "Printing now"], ["planned", `Planned plate${plateCount ? ` (${plateCount})` : ""}`], ["loose", "Not on a plate yet"], ["failed", "Failed"]]
             .map(([c, t]) => h("span", {}, h("i", { class: `blk-sw ${c}` }), t)),
-          h("span", {}, h("i", { class: "blk-sw win" }), "When you can start a plate"))),
+          h("span", {}, h("i", { class: "blk-sw win" }), "When you can start a plate"),
+          multi ? h("span", { text: `Each day: ${lanes.map((n) => `${printerShort(n, names.indexOf(n))} = ${n}`).join(", ")}` }) : null)),
       h("aside", { class: "calside" }, plateDetail(C), looseTray(C))));
 }
 const dowShort = (d) => etDate(d) === etDate() ? "today" : etDate(d) === etDate(new Date(Date.now() + 86400000)) ? "tomorrow"
   : d.toLocaleDateString("en-US", { timeZone: TZ, weekday: "short" });
-function dayCol(ds, blocks, sched, isToday) {
+function dayCol(ds, blocks, sched, isToday, lanes) {
   const d0 = dayStart(ds), d1 = dayStart(addDays(ds, 1)), span = d1 - d0, H = 24 * HOUR_PX;
   const y = (t) => ((t - d0) / span) * H;
   const wd = etParts(new Date(d0.getTime() + 12 * 3600000)).wd;
   const [yy, mm, dd] = ds.split("-").map(Number);
+  const n = lanes.length;
   const kids = ((sched.days || {})[wd] || []).map(([a, b]) => {
     const t0 = y(etToDate(yy, mm, dd, a)), t1 = y(etToDate(yy, mm, dd, b));
     return h("div", { class: "win", style: { top: `${t0}px`, height: `${Math.max(0, t1 - t0)}px` } });
   });
+  for (let i = 1; i < n; i++) kids.push(h("div", { class: "lanesep", style: { left: `${(i / n) * 100}%` } }));
   for (const b of blocks) {
     if (b.end <= d0 || b.start >= d1) continue;
     const s = Math.max(b.start, d0), e = Math.min(b.end, d1);
@@ -828,9 +870,11 @@ function dayCol(ds, blocks, sched, isToday) {
     const items = b.plate ? (b.plate.items || []) : b.line ? [b.line] : [];
     const who = [...new Set(items.map((l) => l.buyer).filter(Boolean))].join(", ");
     const sel = S.calSel === b.key;
+    const li = Math.max(0, lanes.indexOf(b.printer));
+    const pos = n > 1 ? { left: `calc(${(li / n) * 100}% + 2px)`, right: "auto", width: `calc(${100 / n}% - 4px)` } : {};
     kids.push(h("button", { type: "button", class: `blk ${b.kind}${b.late ? " late" : ""}${b.waiting ? " waiting" : ""}${sel ? " sel" : ""}`,
-      style: { top: `${top}px`, height: `${hgt}px` },
-      "aria-label": `${plateShort(b.title)}, ${hm(b.start)} to ${hm(b.end)}`,
+      style: { top: `${top}px`, height: `${hgt}px`, ...pos },
+      "aria-label": `${plateShort(b.title)}, ${b.printer || ""}, ${hm(b.start)} to ${hm(b.end)}`,
       onclick: () => { S.calSel = b.key; render(); } },
       h("b", { text: plateShort(b.title) }),
       hgt > 34 ? h("span", { text: `${hm(b.start)}–${hm(b.end)}${b.pct != null ? ` · ${b.pct}%` : ""}` }) : null,
@@ -890,7 +934,8 @@ function plateDetail(C) {
   const when = `${dowShort(b.start)} ${hm(b.start)} – ${etDate(b.end) !== etDate(b.start) ? dowShort(b.end) + " " : ""}${hm(b.end)} ET${b.est ? " (finish time estimated)" : ""}`;
   const label = { done: "Printed", failed: "Failed", printing: "Printing now", planned: "Planned", loose: "Not on a plate yet" }[b.kind];
   const head = h("div", { class: "card-h" }, h("h2", { text: plateShort(b.title) }), h("span", { class: `pill ${b.kind === "printing" ? "RUNNING" : b.kind === "failed" ? "FAILED" : b.kind === "loose" ? "proof_sent" : b.kind === "planned" ? "to_print" : ""}`, text: label }));
-  const meta = h("div", { class: "sub", text: `${when}${b.min ? ` · ${fmtDur(b.min)}` : ""}${b.late ? " · misses a ship-by date" : ""}${b.waiting ? " · waiting on a proof" : ""}` });
+  const prIdx = C.printers.findIndex((x) => x.name === b.printer);
+  const meta = h("div", { class: "sub", text: `${b.printer ? `${C.printers.length > 1 ? printerShort(b.printer, prIdx) + " · " : ""}${b.printer}${p && !p.printer && b.kind === "planned" ? " (first free)" : ""} · ` : ""}${when}${b.min ? ` · ${fmtDur(b.min)}` : ""}${b.late ? " · misses a ship-by date" : ""}${b.waiting ? " · waiting on a proof" : ""}` });
   if (b.line) {
     const l = b.line;
     return h("section", { class: "card" }, head, meta, itemLine(l), itemDetail(l.item) ? h("div", { class: "kv", text: itemDetail(l.item) } ) : null,
@@ -900,6 +945,13 @@ function plateDetail(C) {
     S.plates ? h("div", { class: "sub", style: { marginTop: "8px" }, text: "No plate card matches this print. Plates are matched by name, so name the plate in Bambu Studio the same way." }) : null);
   const items = p.items || [];
   const name = h("input", { class: "input", value: p.name, "aria-label": "Plate name (match the Bambu plate name)" });
+  const prSel = h("select", { class: "select", "aria-label": "Printer for this plate" }, h("option", { value: "", text: "Whichever printer is free first" }),
+    C.printers.map((x, i) => { const o = h("option", { value: x.name, text: `${printerShort(x.name, i)} · ${x.name}` }); if (x.name === p.printer) o.selected = true; return o; }));
+  prSel.addEventListener("change", () => plateSave({ id: p.id, printer: prSel.value }, "Printer saved"));
+  const localVal = (iso) => { if (!iso) return ""; const d = new Date(iso); const z = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
+  const after = h("input", { class: "input", type: "datetime-local", value: localVal(p.start_after), "aria-label": "Don't start before" });
+  after.addEventListener("change", () => plateSave({ id: p.id, start_after: after.value ? new Date(after.value).toISOString() : "" }, "Start time saved"));
   name.addEventListener("change", () => plateSave({ id: p.id, name: name.value }, "Plate renamed"));
   const mins = h("input", { class: "input mins", type: "number", min: "0", max: "2880", step: "5", inputmode: "numeric", value: p.minutes != null ? String(p.minutes) : "",
     placeholder: String(plateMinutes({ items }, S.ps && S.ps.schedule)), "aria-label": "Print time for the whole plate, minutes" });
@@ -920,6 +972,8 @@ function plateDetail(C) {
   return h("section", { class: "card" }, head, meta,
     p.image_url ? h("img", { class: "plateimg", src: p.image_url, alt: `Plate preview: ${p.name}` }) : null,
     p.colors ? h("div", { class: "sub", text: `Filament: ${p.colors}` }) : null,
+    p.start_after && p.status === "planned" && new Date(p.start_after) > new Date() ? h("div", { class: "sub", text: `Not before ${dowShort(new Date(p.start_after))} ${hm(new Date(p.start_after))} ET` }) : null,
+    p.notes ? h("div", { class: "sub", text: p.notes }) : null,
     h("div", { class: "pitems" }, items.length ? items.map((l) => itemLine(l, p)) : h("div", { class: "empty", text: "No items on this plate yet." })),
     loose.length && p.status !== "done" ? h("div", { class: "ctl" }, addToThis(p, loose)) : null,
     p.file_path ? pathRow(p.file_path) : null,
@@ -934,6 +988,8 @@ function plateDetail(C) {
       p.status === "failed" ? h("button", { class: "btn small", type: "button", text: "Print again", onclick: () => plateSave({ id: p.id, status: "planned" }, "Back in the queue") }) : null),
     h("details", { class: "notes" }, h("summary", { text: "Edit plate" }),
       h("label", { class: "field" }, h("span", { text: "Name (same as the Bambu plate name, so it's matched automatically)" }), name),
+      h("label", { class: "field" }, h("span", { text: "Printer" }), prSel),
+      h("label", { class: "field" }, h("span", { text: "Don't start before (your time)" }), after),
       h("label", { class: "field" }, h("span", { text: "Print time for the plate (minutes)" }), mins),
       h("label", { class: "field" }, h("span", { text: "Print file on your Mac" }), file),
       h("label", { class: "field" }, h("span", { text: "Notes" }), notes),
