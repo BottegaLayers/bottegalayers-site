@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /radar/
+Disallow: /hq/
 
 Sitemap: https://bottegalayers.com/sitemap.xml

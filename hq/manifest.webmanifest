@@ -1,0 +1,17 @@
+{
+  "name": "Bottega HQ",
+  "short_name": "HQ",
+  "description": "Private control center for the BottegaLayers shop.",
+  "id": "/hq/",
+  "start_url": "/hq/",
+  "scope": "/hq/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FAF7F0",
+  "theme_color": "#3E77A0",
+  "icons": [
+    { "src": "/radar/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/radar/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/radar/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
