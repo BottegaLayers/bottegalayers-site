@@ -13,7 +13,7 @@ const GOAL_PROFIT = 3000;          // monthly profit goal
 const PROFIT_PER_ITEM = 8.8;       // from the profit tracker (Dec 18): used only for the pace line
 const STAGES = [
   ["new", "New"], ["proof_sent", "Proof sent"], ["to_print", "To print"], ["printing", "Printing"],
-  ["printed", "Printed, to pack"], ["hold", "On hold"], ["shipped", "Shipped"],
+  ["printed", "Printed, to pack"], ["shipped", "Shipped"], ["delivered", "Delivered"], ["hold", "On hold"],
 ];
 const STAGE_NAME = Object.fromEntries(STAGES);
 
@@ -88,7 +88,7 @@ function itemDetail(item) {
 }
 
 // ---------------------------------------------------------------- state
-const S = { session: null, today: null, queue: null, orders: null, printers: null, trends: null, view: "today",
+const S = { session: null, today: null, queue: null, orders: null, printers: null, trends: null, ps: null, showSched: false, view: "today",
   orderTab: "open", timers: [] };
 const NAV = [
   ["today", "Today"], ["orders", "Orders"], ["queue", "Print queue"], ["printers", "Printers"],
@@ -191,13 +191,17 @@ async function rpc(name, args) {
 }
 async function loadToday() {
   const [today, trends] = await Promise.all([
-    rpc("hq_today"),
+    rpc("hq_today"), loadPrintSettings(),
     rpc("radar_agent_feed", { p_hours: 48, p_category: null, p_q: null, p_limit: 4, p_min_publishers: 2 }).catch(() => []),
   ]);
   S.today = today; S.trends = trends || [];
 }
 async function loadOrders() { S.orders = await rpc("hq_orders", { p_days: 45 }); }
-async function loadQueue() { S.queue = await rpc("hq_queue"); }
+async function loadQueue() {
+  const [q] = await Promise.all([rpc("hq_queue"), loadPrintSettings(), rpc("hq_today").then((t) => { S.today = t; })]);
+  S.queue = q;
+}
+async function loadPrintSettings() { S.ps = await rpc("hq_print_settings").catch(() => S.ps); }
 async function loadPrinters() { S.printers = await rpc("hq_printers"); }
 function render() {
   const main = $("#main");
@@ -232,14 +236,16 @@ function syncButton() {
 
 // ---------------------------------------------------------------- shared pieces
 function stagePill(stage) { return h("span", { class: `pill ${stage}`, text: STAGE_NAME[stage] || stage }); }
-function lineRow(l, i) {
+function lineRow(l, i, plan) {
+  const e = plan && plan.get(l.id);
   const late = daysUntil(l.ship_by) != null && daysUntil(l.ship_by) < 0 && !["shipped"].includes(l.stage);
   return h("div", { class: "row" },
     h("div", { class: "num", text: String(i + 1) }),
     h("div", { class: "grow" },
       h("div", { class: "t", text: `${itemTitle(l.item)}${l.buyer ? " · " + l.buyer : ""}` }),
-      h("div", { class: "sub", text: [colors(l.item).join(" + "), l.item && l.item.personalization ? `"${l.item.personalization}"` : null, shipLabel(l.ship_by)].filter(Boolean).join(" · ") })),
-    late ? h("span", { class: "pill late", text: "Late" }) : stagePill(l.stage));
+      h("div", { class: "sub", text: [colors(l.item).join(" + "), l.item && l.item.personalization ? `"${l.item.personalization}"` : null, shipLabel(l.ship_by)].filter(Boolean).join(" · ") }),
+      e && e.done ? h("div", { class: "sub plan", text: `Done ~${fmtWhen(e.done)}` }) : null),
+    late ? h("span", { class: "pill late", text: "Late" }) : planPill(l, e) || stagePill(l.stage));
 }
 function plateTips(lines) {
   // same-color items waiting to print -> suggest sharing a plate (Alessandro's print queue rule)
@@ -253,6 +259,79 @@ function plateTips(lines) {
   return Object.values(groups).filter((g) => g.lines.length > 1)
     .map((g) => `${g.lines.length} items in ${g.color} (${g.lines.map((l) => l.buyer || "buyer").join(", ")}): print them on one plate.`);
 }
+
+// ---------------------------------------------------------------- print time plan
+// Simulates the printer from now: the running plate finishes, then each queued item starts at the next
+// moment Alessandro can start a plate (his schedule windows, ET), runs its print time, and so on.
+const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+function etParts(d) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "2-digit",
+    day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short" }).formatToParts(d).map((x) => [x.type, x.value]));
+  return { y: +p.year, m: +p.month, d: +p.day, wd: p.weekday.slice(0, 3).toLowerCase() };
+}
+function etToDate(y, m, d, hhmm) {          // ET wall-clock -> Date (handles DST)
+  const [hh, mm] = hhmm.split(":").map(Number);
+  let t = Date.UTC(y, m - 1, d, hh, mm);
+  for (let i = 0; i < 2; i++) {
+    const p = new Intl.DateTimeFormat("en-US", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(t)).reduce((a, x) => (a[x.type] = x.value, a), {});
+    const shown = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+    t += Date.UTC(y, m - 1, d, hh, mm) - shown;
+  }
+  return new Date(t);
+}
+function nextStart(from, sched) {           // earliest time >= from inside a schedule window
+  const days = (sched && sched.days) || {};
+  for (let i = 0; i < 21; i++) {
+    const p = etParts(new Date(from.getTime() + i * 86400000));
+    for (const [a, b] of (days[p.wd] || []).slice().sort()) {
+      const ws = etToDate(p.y, p.m, p.d, a), we = etToDate(p.y, p.m, p.d, b);
+      if (from < we) return from > ws ? from : ws;
+    }
+  }
+  return from;                               // no windows set: assume any time
+}
+function lineMinutes(l, sched) {
+  const per = l.print_min != null ? l.print_min : l.product_min != null ? l.product_min : ((sched && sched.default_min) || 120);
+  return per * Math.max(1, (l.item && l.item.quantity) || 1);
+}
+function planQueue(lines, printer) {
+  const sched = S.ps && S.ps.schedule;
+  const swap = (sched && sched.swap_min) || 10;
+  const out = new Map();
+  const now = new Date();
+  let free = now;
+  const st = (printer && printer.status) || {};
+  if (st.state === "RUNNING" && st.minutes_left) free = new Date(now.getTime() + st.minutes_left * 60000);
+  const rank = { printing: 0, to_print: 1, proof_sent: 2, new: 3 };
+  const todo = lines.filter((l) => l.stage in rank && !l.pod).sort((a, b) => rank[a.stage] - rank[b.stage] || a.position - b.position);
+  for (const l of todo) {
+    const min = lineMinutes(l, sched);
+    if (l.stage === "printing") { out.set(l.id, { min, start: null, done: free }); continue; }
+    const start = nextStart(free, sched);
+    const done = new Date(start.getTime() + (swap + min) * 60000);
+    out.set(l.id, { min, start, done, late: l.ship_by ? done > new Date(l.ship_by) : false, waiting: l.stage !== "to_print" });
+    free = done;
+  }
+  return { map: out, last: free > now ? free : null };
+}
+const fmtDur = (m) => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? " " + (m % 60) + " m" : ""}` : `${m} m`;
+const fmtWhen = (d) => {
+  const same = etDate(d) === etDate(), tmr = etDate(d) === etDate(new Date(Date.now() + 86400000));
+  const day = same ? "today" : tmr ? "tomorrow" : d.toLocaleDateString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" });
+  return `${day} ${fmtTime(d.toISOString())}`;
+};
+function planText(e) {
+  if (!e) return "";
+  if (!e.start) return `printing now · done ~${fmtWhen(e.done)}`;
+  return `${fmtDur(e.min)} · start ~${fmtWhen(e.start)} · done ~${fmtWhen(e.done)}${e.waiting ? " (once approved)" : ""}`;
+}
+function planPill(l, e) {
+  if (l.pod) return h("span", { class: "pill", text: "Printify makes it" });
+  if (e && e.late) return h("span", { class: "pill late", text: "Misses ship-by" });
+  return null;
+}
+
 function printerCard(p, compact) {
   if (!p) return h("div", { class: "card" }, h("div", { class: "card-h" }, h("h2", { text: "Printer" })),
     h("div", { class: "empty", text: "No printer status yet. It appears after the first Mac sync." }));
@@ -317,6 +396,7 @@ function viewToday() {
   if (printer && ["FAILED", "PAUSE"].includes((printer.status || {}).state))
     todo.push(["red", `Printer is ${(printer.status.state || "").toLowerCase()}.`, printer.status.job || ""]);
   const tips = plateTips(lines);
+  const plan = planQueue(lines, printer);
 
   return h("div", {},
     h("div", { class: "head" },
@@ -337,8 +417,9 @@ function viewToday() {
     h("div", { class: "grid two" },
       h("section", { class: "card" },
         h("div", { class: "card-h" }, h("h2", { text: "Print queue" }), h("a", { href: "#/queue", text: "Open queue" })),
-        active.length ? active.slice(0, 6).map(lineRow) : h("div", { class: "empty", text: "Nothing waiting. Nice." }),
+        active.length ? active.slice(0, 6).map((l, i) => lineRow(l, i, plan.map)) : h("div", { class: "empty", text: "Nothing waiting. Nice." }),
         active.length > 6 ? h("div", { class: "sub", text: `+ ${active.length - 6} more` }) : null,
+        plan.last ? h("div", { class: "sub", style: { marginTop: "8px" }, text: `Everything printed by ~${fmtWhen(plan.last)}, on your print schedule.` }) : null,
         tips.map((t) => h("div", { class: "tip", text: t }))),
       h("div", { class: "grid", style: { alignContent: "start" } },
         printerCard(printer, true),
@@ -404,21 +485,40 @@ function orderBlock(o) {
 // ---------------------------------------------------------------- Print queue
 function viewQueue() {
   const lines = S.queue || [];
-  const lanes = STAGES.filter(([id]) => id !== "shipped" || lines.some((l) => l.stage === "shipped"));
+  const lanes = STAGES.filter(([id]) => id !== "hold" || lines.some((l) => l.stage === "hold"));
   const tips = plateTips(lines);
+  const printer = ((S.today && S.today.printers) || [])[0];
+  const plan = planQueue(lines, printer);
+  const lateN = [...plan.map.values()].filter((e) => e.late).length;
+  const schedBtn = h("button", { class: "btn", type: "button", text: S.showSched ? "Close schedule" : "Print schedule", onclick: () => { S.showSched = !S.showSched; render(); } });
   return h("div", {},
-    h("div", { class: "head" }, h("div", {}, h("div", { class: "eyebrow", text: "Print order, top to bottom" }), h("h1", { text: "Print queue" })),
-      h("div", { class: "actions" }, syncButton())),
+    h("div", { class: "head" }, h("div", {}, h("div", { class: "eyebrow", text: "Print order, top to bottom · scroll sideways for every step" }), h("h1", { text: "Print queue" })),
+      h("div", { class: "actions" }, schedBtn, syncButton())),
+    plan.last ? h("div", { class: "tip", style: { marginBottom: "14px" }, text: `At this pace everything is printed by ~${fmtWhen(plan.last)}.${lateN ? ` ${lateN} ${lateN === 1 ? "item misses" : "items miss"} the ship-by date: move ${lateN === 1 ? "it" : "them"} up or print on a two-up plate.` : " Every item makes its ship-by date."}` }) : null,
+    S.showSched ? scheduleEditor() : null,
     tips.length ? h("div", { style: { marginBottom: "14px" } }, tips.map((t) => h("div", { class: "tip", text: t }))) : null,
-    h("div", { class: "lanes" }, lanes.map(([id, label]) => {
+    h("div", { class: "lanes", tabindex: "0", "aria-label": "Board, scroll sideways for more steps" }, lanes.map(([id, label]) => {
       const ls = lines.filter((l) => l.stage === id);
-      if (!ls.length && ["hold"].includes(id)) return null;
+      const onPrinter = id === "printing" ? printerLaneCard(printer) : null;
       return h("section", { class: "lane", "aria-label": label },
         h("h3", {}, h("span", { text: label }), h("span", { text: String(ls.length) })),
-        ls.length ? ls.map((l, i) => queueCard(l, i, ls)) : h("div", { class: "empty", text: "Empty" }));
+        onPrinter,
+        ls.length || onPrinter ? ls.map((l, i) => queueCard(l, i, ls, plan.map.get(l.id))) : h("div", { class: "empty", text: "Empty" }));
     })));
 }
-function queueCard(l, i, lane) {
+// What the printer is doing right now, shown at the top of the Printing column
+function printerLaneCard(p) {
+  const s = (p && p.status) || {};
+  if (!["RUNNING", "PAUSE", "PREPARE", "SLICING"].includes(s.state)) return null;
+  const left = s.minutes_left ? `${Math.floor(s.minutes_left / 60)} h ${s.minutes_left % 60} m left` : "";
+  return h("div", { class: "qcard onprinter" },
+    h("div", { class: "eyebrow", text: s.state === "PAUSE" ? "On the printer · paused" : "On the printer now" }),
+    h("div", { class: "t", text: s.job || "Current plate" }),
+    s.progress_pct != null ? h("div", { class: "bar" }, h("i", { style: { width: `${Math.min(100, s.progress_pct)}%` } })) : null,
+    h("div", { class: "sub", text: [s.progress_pct != null ? `${s.progress_pct}%` : null, left, s.eta ? `done ${s.eta}` : null].filter(Boolean).join(" · ") }),
+    h("div", { class: "sub", style: { marginTop: "6px" }, text: "Move the items on this plate to Printing to track them here." }));
+}
+function queueCard(l, i, lane, e) {
   const sel = h("select", { class: "select", "aria-label": `Stage for ${l.buyer || "order"}`, onchange: (e) => update(l, { p_stage: e.target.value }) },
     STAGES.map(([id, label]) => { const o = h("option", { value: id, text: label }); if (id === l.stage) o.selected = true; return o; }));
   const move = (dir) => {
@@ -435,15 +535,93 @@ function queueCard(l, i, lane) {
   return h("div", { class: "qcard" },
     h("div", { class: "t", text: itemTitle(l.item) }),
     h("div", { class: "sub", text: `${l.buyer || "Buyer"} · ${shipLabel(l.ship_by)}` }),
+    e ? h("div", { class: "sub plan", text: planText(e) }) : null,
+    planPill(l, e) ? h("div", { style: { marginTop: "6px" } }, planPill(l, e)) : null,
     itemDetail(l.item) ? h("div", { class: "kv", style: { marginTop: "4px" }, text: itemDetail(l.item) }) : null,
     l.buyer_note ? h("div", { class: "note", text: `Buyer note: ${l.buyer_note}` }) : null,
     late ? h("div", { style: { marginTop: "6px" } }, h("span", { class: "pill late", text: "Late" })) : null,
     h("div", { class: "ctl" },
       sel,
       h("button", { class: "btn icon small", type: "button", "aria-label": "Move up", disabled: i === 0, onclick: () => move(-1), text: "↑" }),
-      h("button", { class: "btn icon small", type: "button", "aria-label": "Move down", disabled: i === lane.length - 1, onclick: () => move(1), text: "↓" })),
+      h("button", { class: "btn icon small", type: "button", "aria-label": "Move down", disabled: i === lane.length - 1, onclick: () => move(1), text: "↓" }),
+      l.pod || !["new", "proof_sent", "to_print", "printing", "hold"].includes(l.stage) ? null : minutesInput(l)),
     h("div", { style: { marginTop: "8px" } }, notes));
 }
+
+function minutesInput(l) {
+  const sched = S.ps && S.ps.schedule;
+  const inp = h("input", { class: "input mins", type: "number", min: "0", max: "2880", step: "5", inputmode: "numeric",
+    "aria-label": "Print time in minutes for this item", title: "Print time (minutes). Clear to use the product's time.",
+    placeholder: String(l.product_min != null ? l.product_min : (sched && sched.default_min) || 120) });
+  if (l.print_min != null) inp.value = String(l.print_min);
+  inp.addEventListener("change", async () => {
+    const v = inp.value.trim() === "" ? null : Math.max(0, Math.min(2880, Math.round(Number(inp.value))));
+    const { error } = await sb.rpc("hq_queue_set_minutes", { p_id: l.id, p_minutes: v });
+    if (error) { toast(error.message); return; }
+    await loadQueue(); render(); toast(v == null ? "Using the product's print time" : `Print time set to ${fmtDur(v)}`);
+  });
+  return h("label", { class: "minwrap" }, inp, h("span", { text: "min" }));
+}
+// "07:00-08:30, 17:30-23:00" <-> [["07:00","08:30"],["17:30","23:00"]]
+const winText = (ws) => (ws || []).map(([a, b]) => `${a}-${b}`).join(", ");
+function parseWins(t) {
+  if (!t.trim() || /^off$/i.test(t.trim())) return [];
+  return t.split(",").map((x) => {
+    const m = x.trim().match(/^(\d{1,2})(?::(\d\d))?\s*-\s*(\d{1,2})(?::(\d\d))?$/);
+    if (!m) throw new Error(`Can't read "${x.trim()}". Use 17:30-23:00.`);
+    const f = (hh, mm) => { if (+hh > 24 || +(mm || 0) > 59) throw new Error(`Bad time in "${x.trim()}"`); return `${String(+hh).padStart(2, "0")}:${mm || "00"}`; };
+    const a = f(m[1], m[2]), b = f(m[3], m[4]);
+    if (b <= a) throw new Error(`"${x.trim()}" ends before it starts.`);
+    return [a, b];
+  });
+}
+function scheduleEditor() {
+  const sched = (S.ps && S.ps.schedule) || { days: {}, swap_min: 10, default_min: 120 };
+  const names = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
+  const inputs = {};
+  const swap = h("input", { class: "input", type: "number", min: "0", max: "120", value: String(sched.swap_min ?? 10), "aria-label": "Minutes to clear a plate and start the next" });
+  const save = h("button", { class: "btn primary", type: "button", text: "Save schedule" });
+  save.addEventListener("click", async () => {
+    try {
+      const days = {};
+      for (const k of Object.keys(names)) days[k] = parseWins(inputs[k].value);
+      const next = { ...sched, days, swap_min: Math.max(0, Math.min(120, Math.round(Number(swap.value) || 0))) };
+      const { error } = await sb.rpc("hq_set_print_schedule", { p: next });
+      if (error) throw error;
+      await loadPrintSettings(); render(); toast("Schedule saved");
+    } catch (e) { toast(e.message); }
+  });
+  const prods = ((S.ps && S.ps.products) || []);
+  return h("section", { class: "card", style: { marginBottom: "16px" } },
+    h("div", { class: "card-h" }, h("h2", { text: "Print schedule" })),
+    h("div", { class: "sub", text: "When you can start or swap a plate (Eastern time). Prints can run outside these times, like overnight; the next plate waits for your next window. Write \"off\" for a day you don't print." }),
+    h("div", { class: "schedgrid" }, Object.entries(names).map(([k, label]) => {
+      inputs[k] = h("input", { class: "input", value: winText((sched.days || {})[k]) || "off", "aria-label": `${label} print times` });
+      return h("label", { class: "field" }, h("span", { text: label }), inputs[k]);
+    }),
+    h("label", { class: "field" }, h("span", { text: "Minutes to swap a plate" }), swap)),
+    save,
+    h("div", { class: "card-h", style: { marginTop: "18px" } }, h("h2", { text: "Print time per product" })),
+    h("div", { class: "sub", text: "Minutes per item. A single item in the queue can override this. Tick Printify for items you don't print." }),
+    prods.map((p) => {
+      const m = h("input", { class: "input mins", type: "number", min: "0", max: "2880", step: "5", value: p.minutes != null ? String(p.minutes) : "",
+        placeholder: String(sched.default_min || 120), "aria-label": `Print minutes for ${p.label}` });
+      const pod = h("input", { type: "checkbox", "aria-label": `${p.label} is made by Printify` }); pod.checked = !!p.pod;
+      const saveP = async () => {
+        const v = m.value.trim() === "" ? (sched.default_min || 120) : Math.max(0, Math.min(2880, Math.round(Number(m.value))));
+        const { error } = await sb.rpc("hq_set_print_time", { p_listing_id: p.listing_id, p_minutes: v, p_pod: pod.checked, p_label: p.label });
+        if (error) { toast(error.message); return; }
+        await Promise.all([loadPrintSettings(), loadQueue()]); render(); toast("Print time saved");
+      };
+      m.addEventListener("change", saveP); pod.addEventListener("change", saveP);
+      return h("div", { class: "row" },
+        h("div", { class: "grow" }, h("div", { class: "t", text: itemTitle({ title: p.label }) }),
+          h("div", { class: "sub", text: p.pod ? "Made by Printify" : p.set ? fmtDur(p.minutes) : "No time set yet (using the default)" })),
+        h("label", { class: "minwrap" }, m, h("span", { text: "min" })),
+        h("label", { class: "podwrap" }, pod, h("span", { text: "Printify" })));
+    }));
+}
+
 async function update(l, patch) {
   const { error } = await sb.rpc("hq_queue_update", { p_id: l.id, p_stage: null, p_notes: null, p_position: null, ...patch });
   if (error) { toast(error.message); return; }
