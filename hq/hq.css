@@ -308,3 +308,7 @@ details.notes summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--
 }
 .itable td a{white-space:nowrap}
 .cal-head .etlabel{display:flex;align-items:flex-end;justify-content:flex-end;padding:0 8px 8px 0;font-size:11px;font-weight:800;color:var(--muted)}
+.lanelbl{display:flex;width:100%;justify-content:space-around;font-size:10px;font-weight:800;color:var(--muted);margin-top:2px;letter-spacing:.04em}
+.lanesep{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed var(--line);z-index:0}
+.tab .dot{display:inline-block;margin:0 6px 0 0;vertical-align:middle}
+.chipsub{font-weight:600;color:var(--text-2)}
