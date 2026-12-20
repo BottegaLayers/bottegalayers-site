@@ -1,0 +1,14 @@
+[Unit]
+Description=BottegaLayers HQ printer push
+After=network-online.target bl-printer-watch.service
+Wants=network-online.target
+
+[Service]
+User=nora
+WorkingDirectory=/home/nora/bottega-hq
+ExecStart=/usr/bin/python3 /home/nora/bottega-hq/pi_push.py
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
