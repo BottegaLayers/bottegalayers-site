@@ -4,9 +4,9 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=norapi
-WorkingDirectory=/home/norapi/bottega-hq
-ExecStart=/home/norapi/bottega-hq/.venv/bin/python /home/norapi/bottega-hq/printer_status.py --watch
+User=nora
+WorkingDirectory=/home/nora/bottega-hq
+ExecStart=/home/nora/bottega-hq/.venv/bin/python /home/nora/bottega-hq/printer_status.py --watch
 Restart=always
 RestartSec=30
 
