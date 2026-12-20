@@ -1,0 +1,28 @@
+{
+  "updated": "2026-12-20T02:34:31+00:00",
+  "total_reviews": 3,
+  "five_star_with_text": 3,
+  "reviews": [
+    {
+      "listing_id": 4637943808,
+      "review": "Anyone who has a tincan phone needs this holder!! Amazing quality and gets the phone off the counter. Cherry on top is the attention to detail and communication from the seller. Highly recommend. Thank you!",
+      "created_timestamp": 1797708971,
+      "created": "2026-12-19T19:36:11+00:00",
+      "language": "en"
+    },
+    {
+      "listing_id": 4634238106,
+      "review": "Highly recommend. The order came when expected and is very well made!!",
+      "created_timestamp": 1797620810,
+      "created": "2026-12-18T19:06:50+00:00",
+      "language": "en"
+    },
+    {
+      "listing_id": 4634230325,
+      "review": "We really like the look and feel of this Texas stand. It's a simple design, but the Texas outline gives it some personality. It makes a great accent piece for our Airbnb and adds a nice Texas touch to the space.",
+      "created_timestamp": 1797130168,
+      "created": "2026-12-13T02:49:28+00:00",
+      "language": "en"
+    }
+  ]
+}
