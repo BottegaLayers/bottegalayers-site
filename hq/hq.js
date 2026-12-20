@@ -704,7 +704,15 @@ function calBlocks() {
     }
     const plate = plates.find((p) => plateMatches(p, e.job));
     if (plate) used.add(plate.id);
-    blocks.push({ key: `run-${e.at}`, kind, start: new Date(e.at), end, title: plate ? plate.name : e.job, plate, job: e.job,
+    // The printer only reports "finished" when it notices; if that came with the next start, the plate may have sat
+    // done for hours. Cap it at its expected print time (plate time, else 4 h).
+    let est = false;
+    if (kind !== "printing") {
+      const startNext = evs.some((x) => x.event === "started" && Math.abs(new Date(x.at) - end) < 3 * 60000);
+      const expect = ((plate && plate.minutes) || 240) * 1.15 * 60000;
+      if (startNext && end - new Date(e.at) > expect) { end = new Date(new Date(e.at).getTime() + expect); est = true; }
+    }
+    blocks.push({ key: `run-${e.at}`, kind, start: new Date(e.at), end, est, title: plate ? plate.name : e.job, plate, job: e.job,
       pct: kind === "printing" ? st.progress_pct : null });
   });
   if (running && !blocks.some((b) => b.kind === "printing")) {
@@ -757,14 +765,14 @@ function viewQueue() {
   const next = C.blocks.find((b) => b.kind === "planned" || b.kind === "loose");
   const now = C.blocks.find((b) => b.kind === "printing");
   const summary = [
-    now ? `Printing ${plateShort(now.title)} until ${hm(now.end)}` : "Printer is free",
-    next ? `next: ${plateShort(next.title)} ${dowShort(next.start)} ${hm(next.start)}` : null,
-    C.last ? `everything printed by ~${dowShort(C.last)} ${hm(C.last)}` : null,
+    now ? `Printing ${plateShort(now.title)} until ${hm(now.end)} ET` : "Printer is free",
+    next ? `next: ${plateShort(next.title)} ${dowShort(next.start)} ${hm(next.start)} ET` : null,
+    C.last ? `everything printed by ~${dowShort(C.last)} ${hm(C.last)} ET` : null,
   ].filter(Boolean).join(" · ");
   const plateCount = C.plates.filter((p) => ["planned", "printing"].includes(p.status)).length;
   const body = h("div", { class: "cal-scroll", id: "calscroll" },
     h("div", { class: "cal-head", style: { gridTemplateColumns: `52px repeat(${nDays}, minmax(0,1fr))` } },
-      h("div", { class: "gut" }),
+      h("div", { class: "gut etlabel", text: "ET" }),
       days.map((d) => {
         const dt = dayStart(d);
         return h("div", { class: "dh" + (d === today ? " today" : "") },
@@ -784,7 +792,7 @@ function viewQueue() {
   });
   return h("div", {},
     h("div", { class: "head" },
-      h("div", {}, h("div", { class: "eyebrow", text: "Print plates by time of day · 24 h, Eastern" }), h("h1", { text: "Print queue" })),
+      h("div", {}, h("div", { class: "eyebrow", text: "Print plates by time of day · 24 h, Eastern time (ET)" }), h("h1", { text: "Print queue" })),
       h("div", { class: "actions" },
         nav("←", "Earlier days", () => { S.calOff = (S.calOff || 0) - nDays; }),
         nav("Today", "Back to today", () => { S.calOff = 0; S.calScroll = null; }),
@@ -879,7 +887,7 @@ function plateDetail(C) {
   const b = C.blocks.find((x) => x.key === S.calSel) || C.blocks.find((x) => x.kind === "printing") || C.blocks.find((x) => x.kind === "planned");
   if (!b) return h("section", { class: "card" }, h("div", { class: "empty", text: "Tap a block on the calendar to see what's on that plate." }));
   const p = b.plate;
-  const when = `${dowShort(b.start)} ${hm(b.start)} – ${etDate(b.end) !== etDate(b.start) ? dowShort(b.end) + " " : ""}${hm(b.end)}`;
+  const when = `${dowShort(b.start)} ${hm(b.start)} – ${etDate(b.end) !== etDate(b.start) ? dowShort(b.end) + " " : ""}${hm(b.end)} ET${b.est ? " (finish time estimated)" : ""}`;
   const label = { done: "Printed", failed: "Failed", printing: "Printing now", planned: "Planned", loose: "Not on a plate yet" }[b.kind];
   const head = h("div", { class: "card-h" }, h("h2", { text: plateShort(b.title) }), h("span", { class: `pill ${b.kind === "printing" ? "RUNNING" : b.kind === "failed" ? "FAILED" : b.kind === "loose" ? "proof_sent" : b.kind === "planned" ? "to_print" : ""}`, text: label }));
   const meta = h("div", { class: "sub", text: `${when}${b.min ? ` · ${fmtDur(b.min)}` : ""}${b.late ? " · misses a ship-by date" : ""}${b.waiting ? " · waiting on a proof" : ""}` });
