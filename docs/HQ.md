@@ -22,6 +22,19 @@ Mac (launchd, every 10 min)  --x-api-key-->    Edge Function hq-sync -> public.h
 * Ingest key: generated on the Mac (`hq_sync.py --setup`), only its sha256 is stored in `hq.ingest_keys`.
 * Claude can log to the activity feed over SQL: `select public.hq_log('Daily trend scout', 'Listed X', 'https://...')`.
 
+## Cloud order sync (Mac can be off)
+
+* Edge Function `hq-etsy` fetches Etsy receipts (GET only) with its OWN read-only sign-in
+  (`transactions_r shops_r listings_r`) stored in `hq.config` (server-only). pg_cron runs `hq.kick_etsy()` every
+  10 minutes; the **Sync now** button calls `public.hq_sync_now()` (max one kick per 30 s).
+* The sign-in is created once on the Mac with `tools/hq/cloud_auth.py` (opens Etsy's approval page, uploads the
+  tokens to `hq-sync` with the ingest key). It never touches `~/BottegaLayers/etsy-api/tokens.json`.
+* Token refresh happens under a row lock (`select … for update`) so two runs never spend the same refresh token.
+* The Mac job keeps sending the printer, and orders too (it adds the order thread's "handled" marks, which are
+  sticky in `hq.orders`). Set `"orders": false` in its config.json to make it printer-only.
+* Printer status is LAN-only (Bambu has no third-party cloud access for P/A series), so it needs a device at home:
+  the Mac or a Raspberry Pi.
+
 ## Files
 
 | Path | What |
@@ -31,6 +44,8 @@ Mac (launchd, every 10 min)  --x-api-key-->    Edge Function hq-sync -> public.h
 | `supabase/migrations/20261220*_hq_*.sql` | Schema and functions |
 | `supabase/functions/hq-sync/` | Ingest endpoint for the Mac |
 | `tools/hq/hq_sync.py`, `tools/hq/com.bottegalayers.hq-sync.plist` | Mac sync script and launchd job |
+| `tools/hq/cloud_auth.py` | One-time read-only Etsy sign-in for the cloud sync |
+| `supabase/functions/hq-etsy/` | Cloud order sync |
 
 ## Cost
 

@@ -208,11 +208,26 @@ function render() {
 function renderSyncLine() {
   const sync = S.today && S.today.snapshots && S.today.snapshots.sync;
   const el = $("#sync-line");
-  if (el && sync) el.textContent = `Mac sync ${ago(sync.at)}`;
+  if (el && sync) el.textContent = `Last sync ${ago(sync.at)}`;
   if (S.today) {
     const open = (S.today.open_lines || []).length;
     const b = $("#b-queue"); if (b) b.textContent = open ? String(open) : "";
   }
+}
+
+// ---------------------------------------------------------------- Sync now
+function syncButton() {
+  const b = h("button", { class: "btn", type: "button", text: "Sync now" });
+  b.addEventListener("click", async () => {
+    b.disabled = true; b.textContent = "Syncing…";
+    const { data, error } = await sb.rpc("hq_sync_now");
+    if (error) { toast(error.message); b.disabled = false; b.textContent = "Sync now"; return; }
+    if (data && data.skipped) toast("A sync just ran. Refreshing.");
+    // the cloud sync takes a few seconds; refresh twice to pick it up
+    setTimeout(() => refresh(true), 6000);
+    setTimeout(async () => { await refresh(true); toast("Synced with Etsy"); }, 15000);
+  });
+  return b;
 }
 
 // ---------------------------------------------------------------- shared pieces
@@ -286,8 +301,11 @@ function viewToday() {
   // needs-you list
   const todo = [];
   const sync = T.snapshots && T.snapshots.sync;
-  if (!sync) todo.push(["red", "No Mac sync yet.", "Orders and the printer show up after the first sync."]);
-  else if (Date.now() - new Date(sync.at) > 45 * 60000) todo.push(["amber", "Mac sync is behind.", `Last sync ${ago(sync.at)}. Is the Mac asleep?`]);
+  if (!sync) todo.push(["red", "No sync yet.", "Orders and the printer show up after the first sync."]);
+  else if (Date.now() - new Date(sync.at) > 45 * 60000) todo.push(["amber", "Order sync is behind.", `Last sync ${ago(sync.at)}.`]);
+  const cloud = T.snapshots && T.snapshots.cloud_sync;
+  if (cloud && cloud.ok === false && cloud.error && !/not set up/.test(cloud.error))
+    todo.push(["red", "Cloud order sync failed.", cloud.error]);
   for (const l of lines.filter((x) => daysUntil(x.ship_by) != null && daysUntil(x.ship_by) < 0 && !["printed"].includes(x.stage)))
     todo.push(["red", `${l.buyer || "An order"} is late.`, `${itemTitle(l.item)} was due ${fmtDay(l.ship_by)}.`]);
   for (const l of lines.filter((x) => x.stage === "new"))
@@ -304,7 +322,7 @@ function viewToday() {
     h("div", { class: "head" },
       h("div", {}, h("div", { class: "eyebrow", text: new Date().toLocaleDateString("en-US", { timeZone: TZ, weekday: "long", month: "short", day: "numeric" }) }),
         h("h1", { text: `${hello}. ${headline}` })),
-      h("div", { class: "actions" }, h("a", { class: "btn", href: "#/queue", style: { display: "inline-flex", alignItems: "center", textDecoration: "none" }, text: "Open print queue" }))),
+      h("div", { class: "actions" }, syncButton(), h("a", { class: "btn", href: "#/queue", style: { display: "inline-flex", alignItems: "center", textDecoration: "none" }, text: "Open print queue" }))),
     h("section", { class: "grid kpis", "aria-label": "Key numbers" },
       kpi("Open items", String(active.length), shipSoon.length ? `${shipSoon.length} ship in 2 days` : "nothing due soon", shipSoon.length ? "warn" : ""),
       kpi("Sales this month", fmtMoney(month.sales), `${month.orders || 0} orders`, ""),
@@ -360,7 +378,8 @@ function viewOrders() {
   const tab = (id, label) => h("button", { class: "tab" + (S.orderTab === id ? " on" : ""), type: "button", "aria-pressed": String(S.orderTab === id),
     text: label, onclick: () => { S.orderTab = id; render(); } });
   return h("div", {},
-    h("div", { class: "head" }, h("div", {}, h("div", { class: "eyebrow", text: "Etsy orders" }), h("h1", { text: "Orders" }))),
+    h("div", { class: "head" }, h("div", {}, h("div", { class: "eyebrow", text: "Etsy orders" }), h("h1", { text: "Orders" })),
+      h("div", { class: "actions" }, syncButton())),
     h("div", { class: "tabs" }, tab("open", `Open (${all.filter(isOpen).length})`), tab("all", `Last 45 days (${all.length})`)),
     h("div", { class: "card" }, list.length ? list.map(orderBlock) : h("div", { class: "empty", text: "No orders here." })));
 }
@@ -388,7 +407,8 @@ function viewQueue() {
   const lanes = STAGES.filter(([id]) => id !== "shipped" || lines.some((l) => l.stage === "shipped"));
   const tips = plateTips(lines);
   return h("div", {},
-    h("div", { class: "head" }, h("div", {}, h("div", { class: "eyebrow", text: "Print order, top to bottom" }), h("h1", { text: "Print queue" }))),
+    h("div", { class: "head" }, h("div", {}, h("div", { class: "eyebrow", text: "Print order, top to bottom" }), h("h1", { text: "Print queue" })),
+      h("div", { class: "actions" }, syncButton())),
     tips.length ? h("div", { style: { marginBottom: "14px" } }, tips.map((t) => h("div", { class: "tip", text: t }))) : null,
     h("div", { class: "lanes" }, lanes.map(([id, label]) => {
       const ls = lines.filter((l) => l.stage === id);

@@ -1,6 +1,6 @@
 // Bottega HQ: ingest endpoint for the Mac sync (orders, printer, snapshots).
 // Auth: header "x-api-key: hq_..." (sha256 stored in hq.ingest_keys). Write-only: it returns counts, never data.
-// POST /functions/v1/hq-sync  {source, window_start, orders:[...], printer:{...}, printer_events:[...], snapshots:{...}}
+// POST /functions/v1/hq-sync  {etsy_setup:{...}} (one time) or {source, window_start, orders:[...], printer:{...}, printer_events:[...], snapshots:{...}}
 import postgres from "npm:postgres@3.4.5";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2, idle_timeout: 20 });
@@ -25,6 +25,19 @@ Deno.serve(async (req) => {
   let body: Record<string, unknown>;
   try { body = JSON.parse(text); } catch { return json({ error: "Body must be JSON" }, 400); }
   if (typeof body !== "object" || body === null || Array.isArray(body)) return json({ error: "Body must be an object" }, 400);
+  // One-time upload of the cloud's own read-only Etsy sign-in (from cloud_auth.py on the Mac).
+  if ("etsy_setup" in body) {
+    const e = body.etsy_setup as Record<string, unknown>;
+    const want = ["keystring", "shared_secret", "refresh_token", "access_token", "expires_at", "shop_id"];
+    if (!e || typeof e !== "object" || !want.every((k) => typeof e[k] === "string" && (e[k] as string).length > 0 && (e[k] as string).length < 600)) {
+      return json({ error: "etsy_setup needs string fields " + want.join(", ") }, 400);
+    }
+    for (const k of want) {
+      await sql`insert into hq.config (key, value, updated_at) values (${"etsy_" + k}, ${e[k] as string}, now())
+                on conflict (key) do update set value = excluded.value, updated_at = now()`;
+    }
+    return json({ ok: true, saved: "etsy sign-in" });
+  }
   if ("orders" in body && !Array.isArray(body.orders)) return json({ error: "orders must be an array" }, 400);
   try {
     const [r] = await sql`select public.hq_ingest(${sql.json(body as never)}) as r`;

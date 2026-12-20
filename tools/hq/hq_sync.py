@@ -132,11 +132,15 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         return print("another sync is running")
+    conf = json.loads(CONF.read_text())
     payload = {"source": "mac"}
-    try:
-        payload["orders"], payload["window_start"] = orders()
-    except SystemExit as e:                         # Etsy error: still send the printer, never a partial order list
-        print("orders skipped:", e, file=sys.stderr)
+    # Once the cloud sync has its own Etsy sign-in (cloud_auth.py), set "orders": false in config.json:
+    # the Mac then sends only the printer, and also adds the order thread's "handled" marks.
+    if conf.get("orders", True) or "--orders" in sys.argv:
+        try:
+            payload["orders"], payload["window_start"] = orders()
+        except SystemExit as e:                     # Etsy error: still send the printer, never a partial order list
+            print("orders skipped:", e, file=sys.stderr)
     payload["printer"], payload["printer_events"] = printer()
     if payload["printer"] is None:
         payload.pop("printer")
@@ -144,7 +148,6 @@ def main():
         print(json.dumps({"orders": len(payload.get("orders", [])), "printer": (payload.get("printer") or {}).get("state"),
                           "events": len(payload["printer_events"])}))
         return
-    conf = json.loads(CONF.read_text())
     req = urllib.request.Request(conf["url"], data=json.dumps(payload).encode(), method="POST",
                                  headers={"x-api-key": conf["key"], "Content-Type": "application/json"})
     try:
