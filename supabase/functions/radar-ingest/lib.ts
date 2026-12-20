@@ -144,8 +144,11 @@ export async function parseFeed(xml: string, feedUrl: string, feed: { title?: st
   const isTrends = feed.source_type === "google_trends" || feedUrl.includes("trends.google.com");
   const out: Item[] = [];
   for (const it of raw.slice(0, 150)) {
-    const link = safeHttpUrl(linkOf(it), feedUrl);
     let title = toText(it.title);
+    // Google Trends items all link to the feed itself; give each search term its own Explore link.
+    const link = isTrends && title
+      ? `https://trends.google.com/trends/explore?geo=US&date=now%207-d&q=${encodeURIComponent(title)}`
+      : safeHttpUrl(linkOf(it), feedUrl);
     if (!link || !title) continue;
     const html = txt(it["content:encoded"]) || txt(it.content) || txt(it.description) || txt(it.summary);
     let summary = toText(html);
@@ -170,7 +173,7 @@ export async function parseFeed(xml: string, feedUrl: string, feed: { title?: st
     const hay = `${title} ${summary}`.toLowerCase();
     if (excluded.some((k) => k && hay.includes(k))) continue;
     const keywords = signals.filter((k) => k && new RegExp(`(^|[^a-z0-9])${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`).test(hay)).slice(0, 8);
-    const guid = txt(it.guid) || txt(it.id) || link;
+    const guid = isTrends ? `trend|${title.toLowerCase()}|${(parseDate(it.pubDate) ?? "").slice(0, 10)}` : txt(it.guid) || txt(it.id) || link;
     let image = isTrends ? safeHttpUrl(txt(it["ht:picture"])) : firstImage(it, html, feedUrl);
     if (isTrends) image = image ?? null;
     const author = toText(it["dc:creator"]) || toText(it.author?.name ?? it.author) || null;

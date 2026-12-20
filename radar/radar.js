@@ -29,7 +29,8 @@ function h(tag, attrs, ...kids) {
 }
 function safeUrl(u, allowHash) {
   if (typeof u !== "string") return null;
-  if (allowHash && (u.startsWith("#") || u.startsWith("/"))) return u;
+  if (allowHash && u.startsWith("#")) return u;
+  if (u.startsWith("/") && !u.startsWith("//")) return u;
   try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:" ? x.toString() : null; } catch { return null; }
 }
 const SVG = (d, size = 16) => {
@@ -279,6 +280,7 @@ function route() {
   if (v === "c") { S.category = Number(hsh[1]) || null; v = "category"; }
   if (v === "feed") { S.feedId = Number(hsh[1]) || null; v = "feed"; }
   S.view = v;
+  document.querySelector(".shell")?.classList.toggle("wide", ["sources", "settings", "backlog"].includes(v));
   markNav(); scrollTo(0, 0);
   if (v === "sources") return renderSources();
   if (v === "settings") return renderSettings();
@@ -634,7 +636,7 @@ async function drawFeedTable(box, form) {
   if (error) return box.replaceChildren(h("div", { class: "msg err", text: error.message }));
   const redraw = () => drawFeedTable(box, form);
   if (!form._bound) { form.bindSave(redraw); form._bound = true; }
-  const unverified = feeds.filter((f) => !f.verified_at).length;
+  const unverified = feeds.filter((f) => !f.verified_at && !f.last_fetch_at).length;
   const status = (f) => !f.enabled ? (f.verified_at ? ["off", "Paused"] : ["bad", f.last_error ? "Failed check" : "Unverified"])
     : f.consecutive_failures > 0 ? (f.consecutive_failures > 2 ? ["bad", "Failing"] : ["warn", "Retrying"])
     : f.last_success_at ? ["ok", "Healthy"] : ["warn", "Waiting"];
@@ -657,7 +659,8 @@ async function drawFeedTable(box, form) {
       h("td", {}, h("span", { class: `status ${cls}` }, h("i"), label)),
       h("td", {}, h("div", { class: "ttl" }, h("a", { href: `#/feed/${f.id}`, text: f.title, style: { color: "inherit", textDecoration: "none" } })),
         h("span", { class: "url", title: f.url, text: f.url }),
-        f.last_error ? h("div", { class: "err", text: f.last_error }) : null),
+        f.last_error ? h("div", { class: "err", text: f.last_error }) : null,
+        f.notes ? h("div", { class: "note", text: f.notes }) : null),
       h("td", { class: "hide-m" }, catSel),
       h("td", { class: "hide-m", text: `${f.refresh_minutes}m` }),
       h("td", { class: "hide-m", title: absTime(f.last_success_at), text: f.last_success_at ? rel(f.last_success_at) : "never" }),

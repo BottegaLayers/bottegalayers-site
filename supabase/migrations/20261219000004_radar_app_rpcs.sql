@@ -205,3 +205,6 @@ do $$ declare f text; begin
   end loop;
 end $$;
 grant execute on function public.is_radar_user() to authenticated;
+
+-- Approved users (edit to add people; they sign up on /radar with this exact email).
+insert into radar.allowed_users (email) values ('alemannino19@gmail.com') on conflict do nothing;

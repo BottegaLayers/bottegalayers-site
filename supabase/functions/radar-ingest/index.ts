@@ -22,7 +22,7 @@ const MAX_FEED_BYTES = 5_000_000;
 const MAX_HTML_BYTES = 400_000;
 const RUN_BUDGET_MS = 110_000;
 const CONCURRENCY = 6;
-const MAX_FEEDS_PER_RUN = 60;
+const MAX_FEEDS_PER_RUN = 30; // keeps each run inside the edge CPU budget; the rest are picked up next run
 const OG_PER_RUN = 10;
 
 const CORS = {
@@ -249,7 +249,7 @@ Deno.serve(async (req) => {
     feeds = body.feed_id
       ? await sql<Feed[]>`select ${cols} from radar.feeds where id = ${Number(body.feed_id)}`
       : body.verify
-      ? await sql<Feed[]>`select ${cols} from radar.feeds where verified_at is null order by id`
+      ? await sql<Feed[]>`select ${cols} from radar.feeds where verified_at is null and last_fetch_at is null order by id limit 20`
       : await sql<Feed[]>`select ${cols} from radar.feeds where enabled and next_fetch_at <= now()
                           order by next_fetch_at limit ${MAX_FEEDS_PER_RUN}`;
   } catch (e) { return json({ error: (e as Error).message }, 500); }
@@ -260,6 +260,6 @@ Deno.serve(async (req) => {
   return json({
     ok: true, trigger, feeds: results.length, new_items: results.reduce((a, r) => a + r.new_items, 0),
     failed: results.filter((r) => !r.ok).length, og_images: og,
-    results: who === "user" ? results : undefined,
+    results: who === "user" || body.verify ? results : undefined,
   });
 });

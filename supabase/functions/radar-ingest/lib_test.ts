@@ -77,3 +77,17 @@ Deno.test("private IPs (SSRF guard)", () => {
   for (const ip of ["10.0.0.1", "127.0.0.1", "169.254.169.254", "192.168.1.1", "172.16.0.1", "100.64.0.1", "::1", "fd00::1", "::ffff:10.0.0.1", "0.0.0.0"]) assert(isPrivateIp(ip), ip);
   for (const ip of ["8.8.8.8", "151.101.1.1", "2606:4700::1"]) assert(!isPrivateIp(ip), ip);
 });
+
+Deno.test("google trends: one explore link per term", async () => {
+  const x = `<?xml version="1.0"?><rss version="2.0" xmlns:ht="https://trends.google.com/trending/rss"><channel><title>Daily Search Trends</title>
+<item><title>tin can phone</title><ht:approx_traffic>2000+</ht:approx_traffic><link>https://trends.google.com/trending/rss?geo=US</link>
+<pubDate>Fri, 19 Dec 2026 10:00:00 -0800</pubDate><ht:picture>https://t0.gstatic.com/images?q=x</ht:picture>
+<ht:news_item><ht:news_item_title>Tin Can phone sells out</ht:news_item_title></ht:news_item></item>
+<item><title>yoto mini</title><link>https://trends.google.com/trending/rss?geo=US</link><pubDate>Fri, 19 Dec 2026 10:00:00 -0800</pubDate></item></channel></rss>`;
+  const p = await parseFeed(x, "https://trends.google.com/trending/rss?geo=US", { source_type: "google_trends" }, [], []);
+  assertEquals(p.items.length, 2);
+  assert(p.items[0].url_norm !== p.items[1].url_norm);
+  assert(p.items[0].guid_hash !== p.items[1].guid_hash);
+  assertEquals(p.items[0].summary, "Approx. 2000+ searches. Tin Can phone sells out");
+  assertEquals(p.items[0].image_url, "https://t0.gstatic.com/images?q=x");
+});
