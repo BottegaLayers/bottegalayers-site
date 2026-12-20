@@ -854,6 +854,6 @@ try:
         im.save(dst, quality=82)
 except ImportError:
     pass
-write("robots.txt", f"User-agent: *\nAllow: /\n\nSitemap: {DOMAIN}/sitemap.xml\n")
+write("robots.txt", f"User-agent: *\nAllow: /\nDisallow: /radar/\n\nSitemap: {DOMAIN}/sitemap.xml\n")
 write("CNAME", "bottegalayers.com\n")
 print("built", len(urls), "pages into", OUT)
