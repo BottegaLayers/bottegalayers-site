@@ -89,11 +89,13 @@ function itemDetail(item) {
 
 // ---------------------------------------------------------------- state
 const S = { session: null, today: null, queue: null, orders: null, printers: null, trends: null, ps: null, showSched: false, view: "today",
-  orderTab: "open", timers: [] };
+  orderTab: "board", timers: [], plates: null, ops: null, calOff: 0, calSel: null, calScroll: null,
+  ideaF: { who: "", status: "", q: "" } };
 const NAV = [
-  ["today", "Today"], ["orders", "Orders"], ["queue", "Print queue"], ["printers", "Printers"],
+  ["today", "Today", "Today"], ["orders", "Orders", "Orders"], ["queue", "Print queue", "Queue"], ["ideas", "Ideas", "Ideas"],
+  ["ops", "Agents & jobs", "Jobs"], ["printers", "Printers", null],
 ];
-const LATER = [["Money", "Phase 2"], ["Listings & SEO", "Phase 2"], ["Website", "Phase 2"], ["Ideas", "Phase 3"], ["Activity log", "Phase 3"]];
+const LATER = [["Money", "Next"], ["Listings & SEO", "Next"], ["Website", "Next"]];
 
 // ---------------------------------------------------------------- boot / auth
 async function boot() {
@@ -155,8 +157,7 @@ function renderShell() {
       h("div", { id: "sync-line", text: "" }),
       h("button", { class: "linkbtn", type: "button", text: "Sign out", onclick: () => sb.auth.signOut() })));
   const bottom = h("nav", { class: "bottom", "aria-label": "Sections" },
-    NAV.map(([id, label]) => h("a", { href: `#/${id}`, "data-v": id, text: label === "Print queue" ? "Queue" : label })),
-    h("a", { href: "/radar/", text: "Trends" }));
+    NAV.filter((n) => n[2]).map(([id, , short]) => h("a", { href: `#/${id}`, "data-v": id, text: short })));
   $("#app").replaceChildren(h("div", { class: "shell" }, side, h("main", { id: "main" }), bottom));
 }
 function route() {
@@ -179,6 +180,7 @@ async function refresh(quiet) {
     else if (S.view === "orders") await loadOrders();
     else if (S.view === "queue") await loadQueue();
     else if (S.view === "printers") await loadPrinters();
+    else if (S.view === "ideas" || S.view === "ops") await loadOps();
   } catch (e) { if (!quiet) main.replaceChildren(h("div", { class: "empty", text: `Could not load: ${e.message}` })); return; }
   // don't redraw under the user while they edit notes
   if (quiet && document.activeElement && /TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName)) return;
@@ -190,22 +192,35 @@ async function rpc(name, args) {
   return data;
 }
 async function loadToday() {
-  const [today, trends] = await Promise.all([
+  const [today, , trends, ops] = await Promise.all([
     rpc("hq_today"), loadPrintSettings(),
     rpc("radar_agent_feed", { p_hours: 48, p_category: null, p_q: null, p_limit: 4, p_min_publishers: 2 }).catch(() => []),
+    rpc("hq_ops").catch(() => null),
   ]);
-  S.today = today; S.trends = trends || [];
+  S.today = today; S.trends = trends || []; if (ops) S.ops = ops;
 }
-async function loadOrders() { S.orders = await rpc("hq_orders", { p_days: 45 }); }
+async function loadOrders() {
+  const [q, o] = await Promise.all([rpc("hq_queue"), rpc("hq_orders", { p_days: 45 }), loadPrintSettings(),
+    rpc("hq_today").then((t) => { S.today = t; })]);
+  S.queue = q; S.orders = o;
+}
 async function loadQueue() {
-  const [q] = await Promise.all([rpc("hq_queue"), loadPrintSettings(), rpc("hq_today").then((t) => { S.today = t; })]);
-  S.queue = q;
+  const [q, plates, printers] = await Promise.all([rpc("hq_queue"), rpc("hq_plates").catch(() => null), rpc("hq_printers").catch(() => null),
+    loadPrintSettings(), rpc("hq_today").then((t) => { S.today = t; })]);
+  S.queue = q; S.plates = plates; if (printers) S.printers = printers;
+}
+async function loadOps() { S.ops = await rpc("hq_ops"); }
+async function reloadView() {
+  if (S.view === "orders") await loadOrders();
+  else if (S.view === "queue") await loadQueue();
+  else if (S.view === "ideas" || S.view === "ops") await loadOps();
+  else await loadToday();
 }
 async function loadPrintSettings() { S.ps = await rpc("hq_print_settings").catch(() => S.ps); }
 async function loadPrinters() { S.printers = await rpc("hq_printers"); }
 function render() {
   const main = $("#main");
-  const view = { today: viewToday, orders: viewOrders, queue: viewQueue, printers: viewPrinters }[S.view];
+  const view = { today: viewToday, orders: viewOrders, queue: viewQueue, printers: viewPrinters, ideas: viewIdeas, ops: viewOps }[S.view];
   main.replaceChildren(view());
   renderSyncLine();
 }
@@ -371,6 +386,13 @@ function viewToday() {
   const days = Number(month.days || 1);
   const perDay = (Number(month.orders || 0) / days);
   const needPerDay = GOAL_PROFIT / PROFIT_PER_ITEM / 30;
+  // Money pace: estimated PROFIT (not sales) = orders x profit per item, against the $3,000 monthly profit goal
+  const now0 = new Date();
+  const dim = new Date(Date.UTC(now0.getUTCFullYear(), Number(etDate().slice(5, 7)), 0)).getUTCDate();
+  const estProfit = Number(month.orders || 0) * PROFIT_PER_ITEM;
+  const projProfit = (estProfit / days) * dim;
+  const shouldBe = (GOAL_PROFIT * days) / dim;
+  const pct = Math.min(100, (estProfit / GOAL_PROFIT) * 100);
   const hour = Number(new Date().toLocaleString("en-US", { timeZone: TZ, hour: "numeric", hour12: false }));
   const hello = hour < 12 ? "Buongiorno" : hour < 18 ? "Buon pomeriggio" : "Buonasera";
   const headline = shipToday.length ? `${shipToday.length} ${shipToday.length === 1 ? "item ships" : "items ship"} today.`
@@ -408,12 +430,16 @@ function viewToday() {
       kpi("Sales this month", fmtMoney(month.sales), `${month.orders || 0} orders`, ""),
       kpi("Sales last 7 days", fmtMoney(week.sales), `${week.orders || 0} orders`, ""),
       kpi("Orders per day", perDay.toFixed(1), `goal pace about ${Math.round(needPerDay)}/day`, perDay >= needPerDay ? "good" : "")),
-    h("div", { class: "card", style: { marginBottom: "16px" } },
-      h("div", { style: { display: "flex", justifyContent: "space-between", fontWeight: "800", fontSize: "14px", flexWrap: "wrap", gap: "6px" } },
-        h("span", { text: "Pace toward the $3,000 monthly profit goal" }),
-        h("span", { class: "muted", text: `${perDay.toFixed(1)} of ~${Math.round(needPerDay)} orders a day` })),
-      h("div", { class: "bar" }, h("i", { style: { width: `${Math.min(100, (perDay / needPerDay) * 100)}%` } })),
-      h("div", { class: "sub", style: { marginTop: "6px" }, text: `Estimate at about $${PROFIT_PER_ITEM.toFixed(2)} profit per item, from the profit tracker. Real profit arrives with the Money section.` })),
+    h("section", { class: "card pace", style: { marginBottom: "16px" }, "aria-label": "Monthly profit goal" },
+      h("div", { class: "pace-top" },
+        h("div", {}, h("div", { class: "l", text: "Profit this month (estimate)" }),
+          h("div", { class: "pace-v" }, h("b", { text: fmtMoney(estProfit) }), h("span", { text: ` of ${fmtMoney(GOAL_PROFIT)} profit goal · ${Math.round(pct)}%` }))),
+        h("div", { class: "pace-side" },
+          h("div", {}, h("span", { class: "l", text: "Revenue (sales) " }), h("b", { text: fmtMoney(month.sales) })),
+          h("div", {}, h("span", { class: "l", text: "On pace for " }), h("b", { class: projProfit >= GOAL_PROFIT ? "goodtxt" : "", text: `${fmtMoney(projProfit)} profit` })))),
+      h("div", { class: "bar big" }, h("i", { style: { width: `${pct}%` } }),
+        h("span", { class: "mark", style: { left: `${Math.min(100, (shouldBe / GOAL_PROFIT) * 100)}%` }, title: `Where you'd be today on goal pace: ${fmtMoney(shouldBe)}` })),
+      h("div", { class: "sub", style: { marginTop: "8px" }, text: `${month.orders || 0} orders × about $${PROFIT_PER_ITEM.toFixed(2)} profit each (profit tracker). The tick is where you'd be today on goal pace (${fmtMoney(shouldBe)}). You need about ${Math.round(needPerDay)} orders a day; you're at ${perDay.toFixed(1)}.` })),
     h("div", { class: "grid two" },
       h("section", { class: "card" },
         h("div", { class: "card-h" }, h("h2", { text: "Print queue" }), h("a", { href: "#/queue", text: "Open queue" })),
@@ -442,27 +468,112 @@ function viewToday() {
           h("div", { class: "sub", text: `${a.source} · ${ago(a.at)}` }))))
           : h("div", { class: "empty", text: "Claude and the daily jobs will log what they do here." })),
       h("section", { class: "card" },
-        h("div", { class: "card-h" }, h("h2", { text: "Coming next" })),
-        ["Money: profit, fees and the real goal bar", "Listings & SEO: views, favorites, audit flags", "Website: traffic and reviews", "Ideas race and activity log"]
-          .map((t) => h("div", { class: "row" }, h("div", { class: "grow sub", text: t }))))));
+        h("div", { class: "card-h" }, h("h2", { text: "Ran today" }), h("a", { href: "#/ops", text: "Agents & jobs" })),
+        S.ops ? (() => { const f = opsFeed(S.ops); return f.length ? f.slice(0, 7).map(feedRow) : h("div", { class: "empty", text: "Nothing has run yet today." }); })()
+          : h("div", { class: "empty", text: "Loading…" }))));
 }
 function kpi(label, value, note, tone) {
   return h("div", { class: "card kpi" }, h("div", { class: "l", text: label }), h("div", { class: "v", text: value }),
     h("div", { class: `n ${tone || ""}`, text: note }));
 }
 
-// ---------------------------------------------------------------- Orders
+// ---------------------------------------------------------------- tags + buyer messages
+const MSG_STEPS = [["to_send", "Message to send"], ["waiting", "Waiting for reply"], ["after_delivery", "Message after delivery"], ["done", "Messages done"]];
+function shortTitle(item) {
+  const t = ((item && item.title) || "order").split(/[,|–—]| - /)[0].trim();
+  return t.length > 48 ? t.slice(0, 46).trimEnd() + "…" : t;
+}
+function kidName(item) {
+  const p = ((item && item.personalization) || "").split(/[\n,;]/)[0].trim();
+  return p && p.length <= 18 && !/\d{3}|not requested|none|n\/a/i.test(p) ? p : "";
+}
+// Tags shown on a card: reprint, gift, hand delivery, refunds, a print file Claude made, the plate it's on.
+function lineTags(l, opts = {}) {
+  const out = [];
+  const tags = l.tags || [];
+  if (l.reprint || tags.includes("Reprint")) out.push(["reprint", "Reprint"]);
+  if (l.is_gift) out.push(["gift", "Gift"]);
+  for (const t of tags) if (t !== "Reprint") out.push([/refund|cancel/i.test(t) ? "bad" : /hand/i.test(t) ? "hand" : "", t]);
+  const file = l.file_path || ((l.plates || []).find((p) => p.file_path) || {}).file_path;
+  if (file) out.push(["file", "Print file ✓"]);
+  if (!opts.noPlate) for (const p of l.plates || []) out.push(["plate", `Plate ${p.name.replace(/^plate\s*/i, "").split(/ [-–] /)[0]}`]);
+  return out;
+}
+const tagRow = (tags) => tags.length ? h("div", { class: "tags" }, tags.map(([c, t]) => h("span", { class: `tag ${c}`, text: t }))) : null;
+// The next message to send the buyer, from Alessandro's message rules (short, signed, no "no need to reply").
+function nextMessage(x) {
+  if (x.msg_step === "done") return null;
+  const hi = `Hi ${x.buyer || "there"}!`, sign = "The BottegaLayers team", kid = kidName(x.item), what = shortTitle(x.item);
+  const hand = (x.tags || []).some((t) => /hand/i.test(t));
+  const xmas = new Date().toLocaleDateString("en-US", { timeZone: TZ, month: "numeric" }) === "12" ? "\n\nMerry Christmas!" : "";
+  if (x.reprint && ["new", "to_print", "printing", "printed"].includes(x.stage) && x.msg_step !== "after_delivery")
+    return { label: "Free remake heads-up", text: `${hi} We improved the design of the ${what} you ordered, so we're making you a new one for free. We'll send it as soon as it's printed. Thank you for your patience!\n\n${sign}` };
+  if (["new", "proof_sent"].includes(x.stage))
+    return { label: "Thanks + proof", text: `${hi} Thank you so much for your order! Here's a preview of your ${what}${kid ? ` with ${kid}'s name` : ""}. Does it look good? Let us know tonight or as soon as you can so it makes the next print.\n\n${sign}` };
+  if (["shipped", "delivered"].includes(x.stage) || x.msg_step === "after_delivery")
+    return { label: hand ? "Dropped off note" : "Delivered note", text: `${hi} Your order ${hand ? "was dropped off" : "has arrived"}. We hope ${kid || "you"} ${kid ? "loves" : "love"} it! If you have any issues at all, please message us right here and we'll make it right.\n\nIf you have a moment, an honest review on Etsy helps our small shop a lot.${xmas}\n\n${sign}` };
+  if (x.msg_step === "to_send")
+    return { label: "Thanks, it's in the queue", text: `${hi} Thank you so much for your order! It's in our print queue and ships by ${fmtDay(x.ship_by)}.\n\n${sign}` };
+  return null;
+}
+async function copyText(text, what) {
+  try { await navigator.clipboard.writeText(text); toast(`${what} copied`); }
+  catch { toast("Couldn't copy. Press and hold the text to copy it."); }
+}
+function msgBox(x) {
+  const sel = h("select", { class: "select msgsel", "aria-label": `Message step for ${x.buyer || "this order"}` },
+    h("option", { value: "", text: "No message step" }),
+    MSG_STEPS.map(([id, label]) => { const o = h("option", { value: id, text: label }); if (id === x.msg_step) o.selected = true; return o; }));
+  sel.addEventListener("change", async () => {
+    const { error } = await sb.rpc("hq_order_meta_set", { p_receipt_id: x.receipt_id, p_tags: null, p_msg_step: sel.value, p_note: null });
+    if (error) { toast(error.message); return; }
+    await reloadView(); render(); toast("Message step saved");
+  });
+  const m = nextMessage(x);
+  const owed = x.msg_step === "to_send" || x.msg_step === "after_delivery";
+  return h("div", { class: "msgbox" + (owed ? " owed" : "") },
+    h("div", { class: "msgline" }, h("span", { class: "msgdot", "aria-hidden": "true" }), sel),
+    m ? h("details", { class: "msgtext" },
+      h("summary", { text: `Next message: ${m.label}` }),
+      h("p", { text: m.text }),
+      h("button", { class: "btn small primary", type: "button", text: "Copy message", onclick: () => copyText(m.text, "Message") })) : null,
+    x.meta_note ? h("div", { class: "sub nextstep", text: `Next step: ${x.meta_note}` }) : null);
+}
+function pathRow(path) {
+  const segs = String(path).split("/").filter(Boolean);
+  const shortP = segs.length > 2 ? `…/${segs.slice(-2).join("/")}` : path;
+  return h("div", { class: "pathrow", title: path }, h("code", { text: shortP }),
+    h("button", { class: "btn small", type: "button", text: "Copy path", onclick: () => copyText(path, "File path") }));
+}
+
+// ---------------------------------------------------------------- Orders (board + list)
 function viewOrders() {
+  const lines = S.queue || [];
   const all = S.orders || [];
-  const isOpen = (o) => !o.canceled && (o.lines || []).some((l) => l.stage !== "shipped");
-  const list = S.orderTab === "open" ? all.filter(isOpen) : all;
+  const isOpen = (o) => !o.canceled && (o.lines || []).some((l) => !["shipped", "delivered"].includes(l.stage));
   const tab = (id, label) => h("button", { class: "tab" + (S.orderTab === id ? " on" : ""), type: "button", "aria-pressed": String(S.orderTab === id),
     text: label, onclick: () => { S.orderTab = id; render(); } });
-  return h("div", {},
-    h("div", { class: "head" }, h("div", {}, h("div", { class: "eyebrow", text: "Etsy orders" }), h("h1", { text: "Orders" })),
-      h("div", { class: "actions" }, syncButton())),
-    h("div", { class: "tabs" }, tab("open", `Open (${all.filter(isOpen).length})`), tab("all", `Last 45 days (${all.length})`)),
-    h("div", { class: "card" }, list.length ? list.map(orderBlock) : h("div", { class: "empty", text: "No orders here." })));
+  const owed = all.filter((o) => o.msg_step === "to_send" || o.msg_step === "after_delivery").length;
+  const head = h("div", { class: "head" }, h("div", {}, h("div", { class: "eyebrow", text: "Every order line, step by step" }), h("h1", { text: "Orders" })),
+    h("div", { class: "actions" }, syncButton()));
+  const tabs = h("div", { class: "tabs" }, tab("board", "Board"), tab("open", `Open orders (${all.filter(isOpen).length})`), tab("all", `Last 45 days (${all.length})`),
+    owed ? h("span", { class: "tag owe", text: `${owed} ${owed === 1 ? "message" : "messages"} to send` }) : null);
+  if (S.orderTab !== "board") {
+    const list = S.orderTab === "open" ? all.filter(isOpen) : all;
+    return h("div", {}, head, tabs, h("div", { class: "card" }, list.length ? list.map(orderBlock) : h("div", { class: "empty", text: "No orders here." })));
+  }
+  const lanes = STAGES.filter(([id]) => id !== "hold" || lines.some((l) => l.stage === "hold"));
+  const printer = ((S.today && S.today.printers) || [])[0];
+  const plan = planQueue(lines, printer);
+  return h("div", {}, head, tabs,
+    h("div", { class: "lanes", tabindex: "0", "aria-label": "Order board, scroll sideways for more steps" }, lanes.map(([id, label]) => {
+      const ls = lines.filter((l) => l.stage === id);
+      const onPrinter = id === "printing" ? printerLaneCard(printer) : null;
+      return h("section", { class: "lane", "aria-label": label },
+        h("h3", {}, h("span", { text: label }), h("span", { text: String(ls.length) })),
+        onPrinter,
+        ls.length || onPrinter ? ls.map((l, i) => boardCard(l, i, ls, plan.map.get(l.id))) : h("div", { class: "empty", text: "Empty" }));
+    })));
 }
 // Links into Etsy (opens the Etsy app or site). The order page is where you buy the label, print it or mark it shipped.
 const etsyOrderUrl = (rid) => `https://www.etsy.com/your/orders/sold?order_id=${encodeURIComponent(rid)}`;
@@ -476,87 +587,368 @@ function etsyLinks(rid, items, compact) {
 }
 function orderBlock(o) {
   const stages = [...new Set((o.lines || []).map((l) => l.stage))];
+  const reprints = (o.lines || []).filter((l) => l.reprint);
+  const tags = lineTags({ tags: o.tags, is_gift: o.is_gift, reprint: reprints.length > 0 });
+  const firstLine = (o.lines || []).find((l) => !l.reprint) || (o.lines || [])[0] || {};
+  const r = reprints[0];
   return h("article", { class: "order" },
     h("div", { class: "order-h" },
       h("div", {}, h("span", { class: "t", text: o.buyer_first_name || "Buyer" }),
         h("span", { class: "sub", text: ` · ordered ${fmtDay(o.created_at)} · ${o.canceled ? "canceled or refunded" : shipLabel(o.ship_by)}` })),
       h("div", { style: { display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" } },
-        o.is_gift ? h("span", { class: "pill", text: "Gift" }) : null,
         o.is_shipped ? h("span", { class: "pill", text: "Label bought" }) : null,
         stages.map(stagePill),
         h("span", { class: "t", text: o.total != null ? `$${Number(o.total).toFixed(2)}` : "" }))),
+    tagRow(tags),
     (o.items || []).map((it) => h("div", { class: "item" }, h("div", { class: "t", text: itemTitle(it) }),
       h("div", { class: "kv", text: itemDetail(it) || "No options" }))),
+    reprints.map((l) => l.reason ? h("div", { class: "sub remake", text: `Remake: ${l.reason}` }) : null),
     o.buyer_note ? h("div", { class: "note", text: `Note from buyer: ${o.buyer_note}` }) : null,
     o.gift_message ? h("div", { class: "note", text: `Gift message: ${o.gift_message}` }) : null,
+    msgBox({ receipt_id: o.receipt_id, buyer: o.buyer_first_name, msg_step: o.msg_step, meta_note: o.meta_note, tags: o.tags, item: (o.items || [])[0],
+      stage: r ? r.stage : firstLine.stage, reprint: !!r, ship_by: o.ship_by }),
     h("div", { class: "order-f" }, h("span", { class: "sub", text: `Order #${o.receipt_id}` }), etsyLinks(o.receipt_id, o.items)));
-}
-
-// ---------------------------------------------------------------- Print queue
-function viewQueue() {
-  const lines = S.queue || [];
-  const lanes = STAGES.filter(([id]) => id !== "hold" || lines.some((l) => l.stage === "hold"));
-  const tips = plateTips(lines);
-  const printer = ((S.today && S.today.printers) || [])[0];
-  const plan = planQueue(lines, printer);
-  const lateN = [...plan.map.values()].filter((e) => e.late).length;
-  const schedBtn = h("button", { class: "btn", type: "button", text: S.showSched ? "Close schedule" : "Print schedule", onclick: () => { S.showSched = !S.showSched; render(); } });
-  return h("div", {},
-    h("div", { class: "head" }, h("div", {}, h("div", { class: "eyebrow", text: "Print order, top to bottom · scroll sideways for every step" }), h("h1", { text: "Print queue" })),
-      h("div", { class: "actions" }, schedBtn, syncButton())),
-    plan.last ? h("div", { class: "tip", style: { marginBottom: "14px" }, text: `At this pace everything is printed by ~${fmtWhen(plan.last)}.${lateN ? ` ${lateN} ${lateN === 1 ? "item misses" : "items miss"} the ship-by date: move ${lateN === 1 ? "it" : "them"} up or print on a two-up plate.` : " Every item makes its ship-by date."}` }) : null,
-    S.showSched ? scheduleEditor() : null,
-    tips.length ? h("div", { style: { marginBottom: "14px" } }, tips.map((t) => h("div", { class: "tip", text: t }))) : null,
-    h("div", { class: "lanes", tabindex: "0", "aria-label": "Board, scroll sideways for more steps" }, lanes.map(([id, label]) => {
-      const ls = lines.filter((l) => l.stage === id);
-      const onPrinter = id === "printing" ? printerLaneCard(printer) : null;
-      return h("section", { class: "lane", "aria-label": label },
-        h("h3", {}, h("span", { text: label }), h("span", { text: String(ls.length) })),
-        onPrinter,
-        ls.length || onPrinter ? ls.map((l, i) => queueCard(l, i, ls, plan.map.get(l.id))) : h("div", { class: "empty", text: "Empty" }));
-    })));
 }
 // What the printer is doing right now, shown at the top of the Printing column
 function printerLaneCard(p) {
   const s = (p && p.status) || {};
   if (!["RUNNING", "PAUSE", "PREPARE", "SLICING"].includes(s.state)) return null;
   const left = s.minutes_left ? `${Math.floor(s.minutes_left / 60)} h ${s.minutes_left % 60} m left` : "";
-  return h("div", { class: "qcard onprinter" },
+  return h("a", { class: "qcard onprinter", href: "#/queue", style: { display: "block", color: "inherit", textDecoration: "none" } },
     h("div", { class: "eyebrow", text: s.state === "PAUSE" ? "On the printer · paused" : "On the printer now" }),
     h("div", { class: "t", text: s.job || "Current plate" }),
-    s.progress_pct != null ? h("div", { class: "bar" }, h("i", { style: { width: `${Math.min(100, s.progress_pct)}%` } })) : null,
-    h("div", { class: "sub", text: [s.progress_pct != null ? `${s.progress_pct}%` : null, left, s.eta ? `done ${s.eta}` : null].filter(Boolean).join(" · ") }),
-    h("div", { class: "sub", style: { marginTop: "6px" }, text: "Move the items on this plate to Printing to track them here." }));
+    s.progress_pct != null ? h("div", { class: "bar green" }, h("i", { style: { width: `${Math.min(100, s.progress_pct)}%` } })) : null,
+    h("div", { class: "sub", text: [s.progress_pct != null ? `${s.progress_pct}%` : null, left, s.eta ? `done ${s.eta}` : null].filter(Boolean).join(" · ") }));
 }
-function queueCard(l, i, lane, e) {
-  const sel = h("select", { class: "select", "aria-label": `Stage for ${l.buyer || "order"}`, onchange: (e) => update(l, { p_stage: e.target.value }) },
+function boardCard(l, i, lane, e) {
+  const sel = h("select", { class: "select", "aria-label": `Step for ${l.buyer || "order"}`, onchange: (ev) => update(l, { p_stage: ev.target.value }) },
     STAGES.map(([id, label]) => { const o = h("option", { value: id, text: label }); if (id === l.stage) o.selected = true; return o; }));
   const move = (dir) => {
     const other = lane[i + dir];
     if (!other) return;
     const after = lane[i + dir * 2];
-    const pos = after ? (other.position + after.position) / 2 : other.position + dir;
-    update(l, { p_position: pos });
+    update(l, { p_position: after ? (other.position + after.position) / 2 : other.position + dir });
   };
-  const notes = h("textarea", { class: "textarea", rows: "2", placeholder: "Notes (plate, filament, proof status)", "aria-label": "Notes" });
+  const notes = h("textarea", { class: "textarea", rows: "2", placeholder: "Notes (filament, proof status)", "aria-label": "Notes" });
   notes.value = l.notes || "";
   notes.addEventListener("change", () => update(l, { p_notes: notes.value }));
-  const late = daysUntil(l.ship_by) != null && daysUntil(l.ship_by) < 0 && l.stage !== "shipped";
-  return h("div", { class: "qcard" },
-    h("a", { class: "t qlink", href: etsyOrderUrl(l.receipt_id), target: "_blank", rel: "noopener", title: "Open this order on Etsy", text: itemTitle(l.item) }),
-    h("div", { class: "sub", text: `${l.buyer || "Buyer"} · ${shipLabel(l.ship_by)}` }),
+  const late = daysUntil(l.ship_by) != null && daysUntil(l.ship_by) < 0 && !["shipped", "delivered"].includes(l.stage);
+  const file = l.file_path || ((l.plates || []).find((p) => p.file_path) || {}).file_path;
+  const open = ["new", "proof_sent", "to_print", "printing", "hold"].includes(l.stage);
+  return h("div", { class: "qcard" + (late ? " late" : "") + (l.reprint ? " reprint" : "") },
+    h("div", { class: "qtop" },
+      h("a", { class: "t qlink", href: etsyOrderUrl(l.receipt_id), target: "_blank", rel: "noopener", title: "Open this order on Etsy", text: l.buyer || "Buyer" }),
+      h("span", { class: `sub${late ? " latetxt" : ""}`, text: late ? "Late" : shipLabel(l.ship_by).replace("ship by ", "by ") })),
+    h("div", { class: "qitem", text: itemTitle(l.item) }),
+    tagRow(lineTags(l)),
+    l.reason ? h("div", { class: "sub remake", text: `Remake: ${l.reason}` }) : null,
+    itemDetail(l.item) ? h("div", { class: "kv", text: itemDetail(l.item) }) : null,
     e ? h("div", { class: "sub plan", text: planText(e) }) : null,
     planPill(l, e) ? h("div", { style: { marginTop: "6px" } }, planPill(l, e)) : null,
-    itemDetail(l.item) ? h("div", { class: "kv", style: { marginTop: "4px" }, text: itemDetail(l.item) }) : null,
     l.buyer_note ? h("div", { class: "note", text: `Buyer note: ${l.buyer_note}` }) : null,
-    late ? h("div", { style: { marginTop: "6px" } }, h("span", { class: "pill late", text: "Late" })) : null,
+    msgBox(l),
+    file ? pathRow(file) : null,
     h("div", { class: "ctl" },
       sel,
       h("button", { class: "btn icon small", type: "button", "aria-label": "Move up", disabled: i === 0, onclick: () => move(-1), text: "↑" }),
       h("button", { class: "btn icon small", type: "button", "aria-label": "Move down", disabled: i === lane.length - 1, onclick: () => move(1), text: "↓" }),
-      l.pod || !["new", "proof_sent", "to_print", "printing", "hold"].includes(l.stage) ? null : minutesInput(l)),
-    h("div", { style: { marginTop: "8px" } }, notes),
+      l.pod || !open ? null : minutesInput(l)),
+    h("details", { class: "notes", open: !!l.notes }, h("summary", { text: l.notes ? "Notes" : "Add a note" }), notes),
     etsyLinks(l.receipt_id, [l.item], true));
+}
+
+// ---------------------------------------------------------------- Print queue: a calendar of print plates
+const HOUR_PX = 46;
+const hm = (d) => d.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+function addDays(ds, n) { const [y, m, d] = ds.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); }
+function dayStart(ds) { const [y, m, d] = ds.split("-").map(Number); return etToDate(y, m, d, "00:00"); }
+const normJob = (s) => String(s || "").toLowerCase().replace(/\.(3mf|gcode)$/, "").replace(/\s+/g, " ").trim();
+function plateMatches(p, job) { const a = normJob(p.name), b = normJob(job); return !!a && !!b && (b.startsWith(a) || a.startsWith(b)); }
+function plateMinutes(p, sched) {
+  if (p.minutes) return p.minutes;
+  const items = p.items || [];
+  return items.length ? Math.max(...items.map((l) => lineMinutes(l, sched))) : (sched && sched.default_min) || 120;
+}
+function plateShort(name) { return String(name || "Plate").replace(/^plate\s+/i, "").trim(); }
+// Builds the calendar: past plates from the printer's start/finish events, the plate printing now,
+// then planned plates (in queue order) and items not on a plate yet, timed on Alessandro's print schedule.
+function calBlocks() {
+  const P = S.plates || {};
+  const plates = P.plates || [];
+  const lines = S.queue || [];
+  const evs = (P.runs || (S.printers && S.printers.events) || []).slice().sort((a, b) => new Date(a.at) - new Date(b.at));
+  const printer = ((S.today && S.today.printers) || [])[0];
+  const st = (printer && printer.status) || {};
+  const running = ["RUNNING", "PAUSE", "PREPARE"].includes(st.state);
+  const sched = S.ps && S.ps.schedule;
+  const swap = (sched && sched.swap_min) || 10;
+  const now = new Date();
+  const blocks = [], used = new Set();
+  evs.forEach((e, i) => {
+    if (e.event !== "started") return;
+    let end = null, kind = "done";
+    for (let j = i + 1; j < evs.length; j++) {
+      const f = evs[j];
+      if (f.event === "started") { if (f.job !== e.job || new Date(f.at) - new Date(e.at) > 60000) { end = new Date(f.at); kind = "done"; } break; }
+      if ((f.event === "finished" || f.event === "failed") && f.job === e.job) { end = new Date(f.at); kind = f.event === "failed" ? "failed" : "done"; break; }
+    }
+    if (!end) {
+      if (!running || normJob(st.job) !== normJob(e.job)) return;
+      end = new Date(now.getTime() + (st.minutes_left || 0) * 60000); kind = "printing";
+    }
+    const plate = plates.find((p) => plateMatches(p, e.job));
+    if (plate) used.add(plate.id);
+    blocks.push({ key: `run-${e.at}`, kind, start: new Date(e.at), end, title: plate ? plate.name : e.job, plate, job: e.job,
+      pct: kind === "printing" ? st.progress_pct : null });
+  });
+  if (running && !blocks.some((b) => b.kind === "printing")) {
+    const plate = plates.find((p) => p.status === "printing") || plates.find((p) => plateMatches(p, st.job));
+    const left = st.minutes_left || 0, pct = Number(st.progress_pct || 0);
+    const start = plate && plate.started_at ? new Date(plate.started_at)
+      : new Date(now.getTime() - (pct > 0 && pct < 100 ? (left * pct) / (100 - pct) : 30) * 60000);
+    if (plate) used.add(plate.id);
+    blocks.push({ key: "run-now", kind: "printing", start, end: new Date(now.getTime() + left * 60000), title: plate ? plate.name : st.job || "Printing now",
+      plate, job: st.job, pct: st.progress_pct });
+  }
+  let free = running ? new Date(now.getTime() + (st.minutes_left || 0) * 60000) : now;
+  const plan = (key, kind, title, min, extra) => {
+    const start = nextStart(free, sched);
+    const end = new Date(start.getTime() + (swap + min) * 60000);
+    blocks.push({ key, kind, start, end, title, min, ...extra });
+    free = end;
+    return end;
+  };
+  for (const p of plates.filter((x) => x.status === "planned" && !used.has(x.id)).sort((a, b) => a.position - b.position)) {
+    const items = p.items || [];
+    const start = nextStart(free, sched);
+    const end = new Date(start.getTime() + (swap + plateMinutes(p, sched)) * 60000);
+    plan(`plate-${p.id}`, "planned", p.name, plateMinutes(p, sched), { plate: p,
+      late: items.some((l) => l.ship_by && end > new Date(l.ship_by)),
+      waiting: items.some((l) => ["new", "proof_sent", "hold"].includes(l.stage)) });
+  }
+  const plated = new Set(plates.flatMap((p) => (p.items || []).map((l) => l.id)));
+  const rank = { to_print: 1, proof_sent: 2, new: 3 };
+  const loose = lines.filter((l) => l.stage in rank && !l.pod && !plated.has(l.id) && !(l.plates || []).length)
+    .sort((a, b) => rank[a.stage] - rank[b.stage] || a.position - b.position);
+  for (const l of loose) {
+    const min = lineMinutes(l, sched);
+    const end = new Date(nextStart(free, sched).getTime() + (swap + min) * 60000);
+    plan(`line-${l.id}`, "loose", `${l.buyer || "Buyer"}: ${shortTitle(l.item)}`, min, { line: l,
+      late: l.ship_by ? end > new Date(l.ship_by) : false, waiting: l.stage !== "to_print" });
+  }
+  return { blocks, last: free > now ? free : null, loose, plates };
+}
+function viewQueue() {
+  const phone = window.innerWidth < 820;
+  const nDays = phone ? 3 : 7;
+  const today = etDate();
+  const first = addDays(today, (phone ? 0 : -1) + (S.calOff || 0));
+  const days = Array.from({ length: nDays }, (_, i) => addDays(first, i));
+  const C = calBlocks();
+  const sched = (S.ps && S.ps.schedule) || {};
+  const nav = (label, aria, fn) => h("button", { class: "btn small", type: "button", "aria-label": aria, text: label, onclick: () => { fn(); render(); } });
+  const lateN = C.blocks.filter((b) => b.late).length;
+  const next = C.blocks.find((b) => b.kind === "planned" || b.kind === "loose");
+  const now = C.blocks.find((b) => b.kind === "printing");
+  const summary = [
+    now ? `Printing ${plateShort(now.title)} until ${hm(now.end)}` : "Printer is free",
+    next ? `next: ${plateShort(next.title)} ${dowShort(next.start)} ${hm(next.start)}` : null,
+    C.last ? `everything printed by ~${dowShort(C.last)} ${hm(C.last)}` : null,
+  ].filter(Boolean).join(" · ");
+  const plateCount = C.plates.filter((p) => ["planned", "printing"].includes(p.status)).length;
+  const body = h("div", { class: "cal-scroll", id: "calscroll" },
+    h("div", { class: "cal-head", style: { gridTemplateColumns: `52px repeat(${nDays}, minmax(0,1fr))` } },
+      h("div", { class: "gut" }),
+      days.map((d) => {
+        const dt = dayStart(d);
+        return h("div", { class: "dh" + (d === today ? " today" : "") },
+          h("span", { text: dt.toLocaleDateString("en-US", { timeZone: TZ, weekday: "short" }) }),
+          h("b", { text: dt.toLocaleDateString("en-US", { timeZone: TZ, day: "numeric" }) }),
+          h("span", { class: "mon", text: dt.toLocaleDateString("en-US", { timeZone: TZ, month: "short" }) }));
+      })),
+    h("div", { class: "cal-grid", style: { gridTemplateColumns: `52px repeat(${nDays}, minmax(0,1fr))`, height: `${24 * HOUR_PX}px` } },
+      h("div", { class: "gut hours" }, Array.from({ length: 24 }, (_, i) => h("span", { style: { top: `${i * HOUR_PX}px` }, text: i ? `${String(i).padStart(2, "0")}:00` : "" }))),
+      days.map((d) => dayCol(d, C.blocks, sched, d === today))));
+  body.addEventListener("scroll", () => { S.calScroll = body.scrollTop; }, { passive: true });
+  requestAnimationFrame(() => {
+    const el = $("#calscroll");
+    if (!el) return;
+    if (S.calScroll != null) el.scrollTop = S.calScroll;
+    else { const hr = Number(new Date().toLocaleString("en-US", { timeZone: TZ, hour: "numeric", hourCycle: "h23" })); el.scrollTop = Math.max(0, (hr - 3) * HOUR_PX); }
+  });
+  return h("div", {},
+    h("div", { class: "head" },
+      h("div", {}, h("div", { class: "eyebrow", text: "Print plates by time of day · 24 h, Eastern" }), h("h1", { text: "Print queue" })),
+      h("div", { class: "actions" },
+        nav("←", "Earlier days", () => { S.calOff = (S.calOff || 0) - nDays; }),
+        nav("Today", "Back to today", () => { S.calOff = 0; S.calScroll = null; }),
+        nav("→", "Later days", () => { S.calOff = (S.calOff || 0) + nDays; }),
+        S.plates ? h("button", { class: "btn small primary", type: "button", text: "+ New plate", onclick: () => newPlate() }) : null,
+        h("button", { class: "btn small", type: "button", text: S.showSched ? "Close schedule" : "Print schedule", onclick: () => { S.showSched = !S.showSched; render(); } }))),
+    h("div", { class: "tip calsum", text: summary + (lateN ? ` · ${lateN} ${lateN === 1 ? "plate misses" : "plates miss"} a ship-by date` : "") }),
+    S.showSched ? scheduleEditor() : null,
+    S.plates ? null : h("div", { class: "note", text: "Plates are almost ready: one database step is still waiting. Until then each item shows as its own block." }),
+    h("div", { class: "calwrap" },
+      h("div", { class: "card calcard" }, body,
+        h("div", { class: "legend" },
+          [["done", "Printed"], ["printing", "Printing now"], ["planned", `Planned plate${plateCount ? ` (${plateCount})` : ""}`], ["loose", "Not on a plate yet"], ["failed", "Failed"]]
+            .map(([c, t]) => h("span", {}, h("i", { class: `blk-sw ${c}` }), t)),
+          h("span", {}, h("i", { class: "blk-sw win" }), "When you can start a plate"))),
+      h("aside", { class: "calside" }, plateDetail(C), looseTray(C))));
+}
+const dowShort = (d) => etDate(d) === etDate() ? "today" : etDate(d) === etDate(new Date(Date.now() + 86400000)) ? "tomorrow"
+  : d.toLocaleDateString("en-US", { timeZone: TZ, weekday: "short" });
+function dayCol(ds, blocks, sched, isToday) {
+  const d0 = dayStart(ds), d1 = dayStart(addDays(ds, 1)), span = d1 - d0, H = 24 * HOUR_PX;
+  const y = (t) => ((t - d0) / span) * H;
+  const wd = etParts(new Date(d0.getTime() + 12 * 3600000)).wd;
+  const [yy, mm, dd] = ds.split("-").map(Number);
+  const kids = ((sched.days || {})[wd] || []).map(([a, b]) => {
+    const t0 = y(etToDate(yy, mm, dd, a)), t1 = y(etToDate(yy, mm, dd, b));
+    return h("div", { class: "win", style: { top: `${t0}px`, height: `${Math.max(0, t1 - t0)}px` } });
+  });
+  for (const b of blocks) {
+    if (b.end <= d0 || b.start >= d1) continue;
+    const s = Math.max(b.start, d0), e = Math.min(b.end, d1);
+    const top = y(s), hgt = Math.max(22, y(e) - top);
+    const items = b.plate ? (b.plate.items || []) : b.line ? [b.line] : [];
+    const who = [...new Set(items.map((l) => l.buyer).filter(Boolean))].join(", ");
+    const sel = S.calSel === b.key;
+    kids.push(h("button", { type: "button", class: `blk ${b.kind}${b.late ? " late" : ""}${b.waiting ? " waiting" : ""}${sel ? " sel" : ""}`,
+      style: { top: `${top}px`, height: `${hgt}px` },
+      "aria-label": `${plateShort(b.title)}, ${hm(b.start)} to ${hm(b.end)}`,
+      onclick: () => { S.calSel = b.key; render(); } },
+      h("b", { text: plateShort(b.title) }),
+      hgt > 34 ? h("span", { text: `${hm(b.start)}–${hm(b.end)}${b.pct != null ? ` · ${b.pct}%` : ""}` }) : null,
+      hgt > 56 && who ? h("span", { class: "who", text: who }) : null,
+      hgt > 76 && b.late ? h("span", { class: "who", text: "Misses ship-by" }) : null));
+  }
+  if (isToday) kids.push(h("div", { class: "nowline", style: { top: `${y(new Date())}px` } }));
+  return h("div", { class: "daycol" + (isToday ? " today" : "") }, kids);
+}
+async function plateSave(p, msg) {
+  const { data, error } = await sb.rpc("hq_plate_save", { p });
+  if (error) { toast(error.message); return null; }
+  await reloadView(); render(); if (msg) toast(msg);
+  return data;
+}
+async function plateAssign(args, msg) {
+  const { data, error } = await sb.rpc("hq_plate_assign", { p_plate_id: null, p_from: null, p_new_name: null, p_part: null, ...args });
+  if (error) { toast(error.message); return null; }
+  if (data && data.plate_id) S.calSel = `plate-${data.plate_id}`;
+  await reloadView(); render(); if (msg) toast(msg);
+  return data;
+}
+async function newPlate(line) {
+  const c = line ? colors(line.item)[0] : "";
+  const name = line ? `${line.buyer || "New"}${c ? ` (${String(c).toLowerCase()})` : ""}` : "New plate";
+  if (line) return plateAssign({ p_queue_id: line.id, p_new_name: name }, "New plate made");
+  const r = await plateSave({ name }, "New plate made");
+  if (r && r.id) { S.calSel = `plate-${r.id}`; render(); }
+}
+function addToPlate(l, plates, label) {
+  const open = plates.filter((p) => ["planned", "printing"].includes(p.status));
+  const sel = h("select", { class: "select", "aria-label": `${label || "Add to a plate"}: ${l.buyer || ""}` },
+    h("option", { value: "", text: label || "Add to plate…" }),
+    open.map((p) => h("option", { value: String(p.id), text: plateShort(p.name) })),
+    h("option", { value: "new", text: "+ New plate" }));
+  sel.addEventListener("change", () => {
+    if (!sel.value) return;
+    if (sel.value === "new") newPlate(l);
+    else plateAssign({ p_queue_id: l.id, p_plate_id: Number(sel.value) }, "Added to plate");
+  });
+  return sel;
+}
+function itemLine(l, plate) {
+  return h("div", { class: "pitem" },
+    h("div", { class: "grow" },
+      h("a", { class: "t qlink", href: etsyOrderUrl(l.receipt_id), target: "_blank", rel: "noopener", text: `${l.buyer || "Buyer"} · ${shortTitle(l.item)}` }),
+      h("div", { class: "sub", text: [l.part, colors(l.item).join(" + "), l.item && l.item.personalization ? `"${l.item.personalization}"` : null, shipLabel(l.ship_by)].filter(Boolean).join(" · ") }),
+      l.reason ? h("div", { class: "sub remake", text: `Remake: ${l.reason}` }) : null,
+      tagRow(lineTags(l, { noPlate: true }))),
+    plate && plate.status !== "printing" ? h("button", { class: "btn icon small", type: "button", "aria-label": `Take ${l.buyer || "item"} off this plate`, text: "×",
+      onclick: () => plateAssign({ p_queue_id: l.id, p_from: plate.id }, "Taken off the plate") }) : null);
+}
+function plateDetail(C) {
+  const b = C.blocks.find((x) => x.key === S.calSel) || C.blocks.find((x) => x.kind === "printing") || C.blocks.find((x) => x.kind === "planned");
+  if (!b) return h("section", { class: "card" }, h("div", { class: "empty", text: "Tap a block on the calendar to see what's on that plate." }));
+  const p = b.plate;
+  const when = `${dowShort(b.start)} ${hm(b.start)} – ${etDate(b.end) !== etDate(b.start) ? dowShort(b.end) + " " : ""}${hm(b.end)}`;
+  const label = { done: "Printed", failed: "Failed", printing: "Printing now", planned: "Planned", loose: "Not on a plate yet" }[b.kind];
+  const head = h("div", { class: "card-h" }, h("h2", { text: plateShort(b.title) }), h("span", { class: `pill ${b.kind === "printing" ? "RUNNING" : b.kind === "failed" ? "FAILED" : b.kind === "loose" ? "proof_sent" : b.kind === "planned" ? "to_print" : ""}`, text: label }));
+  const meta = h("div", { class: "sub", text: `${when}${b.min ? ` · ${fmtDur(b.min)}` : ""}${b.late ? " · misses a ship-by date" : ""}${b.waiting ? " · waiting on a proof" : ""}` });
+  if (b.line) {
+    const l = b.line;
+    return h("section", { class: "card" }, head, meta, itemLine(l), itemDetail(l.item) ? h("div", { class: "kv", text: itemDetail(l.item) } ) : null,
+      S.plates ? h("div", { class: "ctl" }, addToPlate(l, C.plates)) : null);
+  }
+  if (!p) return h("section", { class: "card" }, head, meta, h("div", { class: "sub", text: b.job ? `Bambu plate name: ${b.job}` : "" }),
+    S.plates ? h("div", { class: "sub", style: { marginTop: "8px" }, text: "No plate card matches this print. Plates are matched by name, so name the plate in Bambu Studio the same way." }) : null);
+  const items = p.items || [];
+  const name = h("input", { class: "input", value: p.name, "aria-label": "Plate name (match the Bambu plate name)" });
+  name.addEventListener("change", () => plateSave({ id: p.id, name: name.value }, "Plate renamed"));
+  const mins = h("input", { class: "input mins", type: "number", min: "0", max: "2880", step: "5", inputmode: "numeric", value: p.minutes != null ? String(p.minutes) : "",
+    placeholder: String(plateMinutes({ items }, S.ps && S.ps.schedule)), "aria-label": "Print time for the whole plate, minutes" });
+  mins.addEventListener("change", () => plateSave({ id: p.id, minutes: mins.value.trim() === "" ? "" : String(Math.round(Number(mins.value))) }, "Print time saved"));
+  const file = h("input", { class: "input", value: p.file_path || "", placeholder: "~/Desktop/Etsy Prints/…/plate.3mf", "aria-label": "Print file on your Mac" });
+  file.addEventListener("change", () => plateSave({ id: p.id, file_path: file.value }, "File path saved"));
+  const notes = h("textarea", { class: "textarea", rows: "2", placeholder: "Filament slots, settings", "aria-label": "Plate notes" });
+  notes.value = p.notes || "";
+  notes.addEventListener("change", () => plateSave({ id: p.id, notes: notes.value }, "Notes saved"));
+  const planned = C.plates.filter((x) => x.status === "planned").sort((a, c) => a.position - c.position);
+  const idx = planned.findIndex((x) => x.id === p.id);
+  const moveTo = (j) => {
+    const o = planned[j]; if (!o) return;
+    const beyond = planned[j + (j > idx ? 1 : -1)];
+    plateSave({ id: p.id, position: String(beyond ? (o.position + beyond.position) / 2 : o.position + (j > idx ? 1 : -1)) }, "Moved");
+  };
+  const loose = C.loose;
+  return h("section", { class: "card" }, head, meta,
+    p.image_url ? h("img", { class: "plateimg", src: p.image_url, alt: `Plate preview: ${p.name}` }) : null,
+    p.colors ? h("div", { class: "sub", text: `Filament: ${p.colors}` }) : null,
+    h("div", { class: "pitems" }, items.length ? items.map((l) => itemLine(l, p)) : h("div", { class: "empty", text: "No items on this plate yet." })),
+    loose.length && p.status !== "done" ? h("div", { class: "ctl" }, addToThis(p, loose)) : null,
+    p.file_path ? pathRow(p.file_path) : null,
+    h("div", { class: "ctl stat-btns" },
+      p.status === "planned" ? [
+        h("button", { class: "btn small", type: "button", text: "↑ Earlier", disabled: idx <= 0, onclick: () => moveTo(idx - 1) }),
+        h("button", { class: "btn small", type: "button", text: "↓ Later", disabled: idx < 0 || idx >= planned.length - 1, onclick: () => moveTo(idx + 1) }),
+        h("button", { class: "btn small primary", type: "button", text: "Started printing", onclick: () => plateSave({ id: p.id, status: "printing" }, "Marked as printing") })] : null,
+      p.status === "printing" ? [
+        h("button", { class: "btn small primary", type: "button", text: "Printed", onclick: () => plateSave({ id: p.id, status: "done" }, "Plate done, items moved to Printed") }),
+        h("button", { class: "btn small", type: "button", text: "Failed", onclick: () => plateSave({ id: p.id, status: "failed" }, "Marked failed") })] : null,
+      p.status === "failed" ? h("button", { class: "btn small", type: "button", text: "Print again", onclick: () => plateSave({ id: p.id, status: "planned" }, "Back in the queue") }) : null),
+    h("details", { class: "notes" }, h("summary", { text: "Edit plate" }),
+      h("label", { class: "field" }, h("span", { text: "Name (same as the Bambu plate name, so it's matched automatically)" }), name),
+      h("label", { class: "field" }, h("span", { text: "Print time for the plate (minutes)" }), mins),
+      h("label", { class: "field" }, h("span", { text: "Print file on your Mac" }), file),
+      h("label", { class: "field" }, h("span", { text: "Notes" }), notes),
+      p.status !== "printing" ? h("button", { class: "linkbtn danger", type: "button", text: "Delete this plate", onclick: async () => {
+        const { error } = await sb.rpc("hq_plate_delete", { p_id: p.id });
+        if (error) { toast(error.message); return; }
+        S.calSel = null; await reloadView(); render(); toast("Plate deleted; its items are back in the tray");
+      } }) : null));
+}
+function addToThis(p, loose) {
+  const sel = h("select", { class: "select", "aria-label": "Add an item to this plate" },
+    h("option", { value: "", text: "+ Add an item to this plate…" }),
+    loose.map((l) => h("option", { value: String(l.id), text: `${l.buyer || "Buyer"} · ${shortTitle(l.item)}${colors(l.item)[0] ? ` (${colors(l.item)[0]})` : ""}` })));
+  sel.addEventListener("change", () => { if (sel.value) plateAssign({ p_queue_id: Number(sel.value), p_plate_id: p.id }, "Added to plate"); });
+  return sel;
+}
+function looseTray(C) {
+  const loose = C.loose;
+  const tips = plateTips(loose);
+  return h("section", { class: "card" },
+    h("div", { class: "card-h" }, h("h2", { text: "Not on a plate yet" }), h("span", { class: "sub", text: String(loose.length) })),
+    tips.map((t) => h("div", { class: "tip", text: t })),
+    loose.length ? loose.map((l) => h("div", { class: "pitem" },
+      h("div", { class: "grow" },
+        h("a", { class: "t qlink", href: etsyOrderUrl(l.receipt_id), target: "_blank", rel: "noopener", text: `${l.buyer || "Buyer"} · ${shortTitle(l.item)}` }),
+        h("div", { class: "sub", text: [colors(l.item).join(" + "), STAGE_NAME[l.stage], shipLabel(l.ship_by)].filter(Boolean).join(" · ") }),
+        tagRow(lineTags(l, { noPlate: true })),
+        S.plates ? h("div", { class: "ctl" }, addToPlate(l, C.plates)) : null)))
+      : h("div", { class: "empty", text: "Every open item is on a plate." }));
 }
 
 function minutesInput(l) {
@@ -569,7 +961,7 @@ function minutesInput(l) {
     const v = inp.value.trim() === "" ? null : Math.max(0, Math.min(2880, Math.round(Number(inp.value))));
     const { error } = await sb.rpc("hq_queue_set_minutes", { p_id: l.id, p_minutes: v });
     if (error) { toast(error.message); return; }
-    await loadQueue(); render(); toast(v == null ? "Using the product's print time" : `Print time set to ${fmtDur(v)}`);
+    await reloadView(); render(); toast(v == null ? "Using the product's print time" : `Print time set to ${fmtDur(v)}`);
   });
   return h("label", { class: "minwrap" }, inp, h("span", { text: "min" }));
 }
@@ -622,7 +1014,7 @@ function scheduleEditor() {
         const v = m.value.trim() === "" ? (sched.default_min || 120) : Math.max(0, Math.min(2880, Math.round(Number(m.value))));
         const { error } = await sb.rpc("hq_set_print_time", { p_listing_id: p.listing_id, p_minutes: v, p_pod: pod.checked, p_label: p.label });
         if (error) { toast(error.message); return; }
-        await Promise.all([loadPrintSettings(), loadQueue()]); render(); toast("Print time saved");
+        await Promise.all([loadPrintSettings(), reloadView()]); render(); toast("Print time saved");
       };
       m.addEventListener("change", saveP); pod.addEventListener("change", saveP);
       return h("div", { class: "row" },
@@ -636,8 +1028,176 @@ function scheduleEditor() {
 async function update(l, patch) {
   const { error } = await sb.rpc("hq_queue_update", { p_id: l.id, p_stage: null, p_notes: null, p_position: null, ...patch });
   if (error) { toast(error.message); return; }
-  await loadQueue(); render();
+  await reloadView(); render();
   if ("p_stage" in patch) toast(`Moved to ${STAGE_NAME[patch.p_stage]}`);
+}
+
+// ---------------------------------------------------------------- Ideas (mirror of the shared Ideas sheet)
+function ideaStatusClass(s) {
+  s = String(s || "").toLowerCase();
+  if (/live|listed|posted|sold|published/.test(s)) return "printing";
+  if (/drop|reject|skip|no\b|kill|pass/.test(s)) return "hold";
+  if (/test|design|progress|draft|making|proto/.test(s)) return "proof_sent";
+  return "";
+}
+function linkify(text) {
+  const parts = String(text || "").split(/(https?:\/\/[^\s,;)]+)/g);
+  let n = 0;
+  return parts.map((p) => /^https?:\/\//.test(p)
+    ? h("a", { href: p, target: "_blank", rel: "noopener noreferrer", text: (() => { try { return new URL(p).hostname.replace(/^www\./, ""); } catch { return `link ${++n}`; } })() })
+    : p);
+}
+function viewIdeas() {
+  const all = (S.ops && S.ops.ideas) || [];
+  const f = S.ideaF;
+  const by = {};
+  for (const i of all) { const k = i.submitter || "Unknown"; by[k] = (by[k] || 0) + 1; }
+  const statuses = [...new Set(all.map((i) => i.status).filter(Boolean))].sort();
+  const sync = S.ops && S.ops.snapshots && S.ops.snapshots.ideas_sync;
+  const listed = all.filter((i) => ideaStatusClass(i.status) === "printing").length;
+  const sold = all.reduce((s, i) => s + (Number(i.units_sold) || 0), 0);
+  const todayStr = etDate();
+  const newToday = all.filter((i) => String(i.date_added || "").slice(0, 10) === todayStr).length;
+  const wrap = h("div", { class: "ideas" });
+  const fill = () => {
+    const q = f.q.trim().toLowerCase();
+    const rows = all.filter((i) => (!f.who || (i.submitter || "Unknown") === f.who) && (!f.status || i.status === f.status) &&
+      (!q || [i.idea, i.type, i.fits, i.design, i.demand, i.notes].join(" ").toLowerCase().includes(q)));
+    const cols = [["Idea", "idea"], ["By", "submitter"], ["Status", "status"], ["Type", "type"], ["Effort", "effort"], ["Added", "date_added"], ["Sold", "units_sold"],
+      ["Listing", "listing_url"], ["Demand & market gap", "demand"], ["Design & next step", "design"], ["Fits / related", "fits"], ["Results / notes", "notes"], ["Sources", "sources"]];
+    wrap.replaceChildren(h("div", { class: "sub", style: { margin: "0 0 8px" }, text: `${rows.length} of ${all.length} ideas` }),
+      h("div", { class: "tablewrap" }, h("table", { class: "itable" },
+        h("thead", {}, h("tr", {}, cols.map(([t]) => h("th", { scope: "col", text: t })))),
+        h("tbody", {}, rows.map((i) => h("tr", { onclick: (e) => { if (e.target.tagName !== "A") e.currentTarget.classList.toggle("open"); } },
+          cols.map(([t, k]) => {
+            const v = i[k];
+            let cell;
+            if (k === "status") cell = v ? h("span", { class: `pill ${ideaStatusClass(v)}`, text: v }) : "";
+            else if (k === "listing_url") cell = v ? (/^\d+$/.test(String(v)) ? h("a", { href: etsyListingUrl(v), target: "_blank", rel: "noopener", text: "On Etsy ↗" }) : linkify(v)) : "";
+            else if (k === "sources") cell = linkify(v);
+            else if (k === "date_added") cell = v ? fmtDay(String(v).length === 10 ? `${v}T12:00:00Z` : v) : "";
+            else cell = v == null ? "" : String(v);
+            const long = ["demand", "design", "fits", "notes", "sources"].includes(k);
+            return h("td", { "data-label": t, class: long ? "long" : k === "idea" ? "ideacell" : "" }, long || k === "idea" ? h("div", { class: "clamp" }, cell) : cell);
+          })))))));
+  };
+  const chip = (who, n) => h("button", { class: "tab" + (f.who === who ? " on" : ""), type: "button", "aria-pressed": String(f.who === who),
+    text: `${who || "Everyone"} (${n})`, onclick: () => { f.who = who; render(); } });
+  const status = h("select", { class: "select", "aria-label": "Filter by status" }, h("option", { value: "", text: "Any status" }),
+    statuses.map((s) => { const o = h("option", { value: s, text: s }); if (s === f.status) o.selected = true; return o; }));
+  status.addEventListener("change", () => { f.status = status.value; fill(); });
+  const search = h("input", { class: "input", type: "search", placeholder: "Search ideas", value: f.q, "aria-label": "Search ideas" });
+  search.addEventListener("input", () => { f.q = search.value; fill(); });
+  fill();
+  return h("div", {},
+    h("div", { class: "head" },
+      h("div", {}, h("div", { class: "eyebrow", text: `From the shared Ideas sheet${sync ? ` · copied ${ago(sync._updated_at || sync.at)}` : ""}` }), h("h1", { text: "Ideas" })),
+      h("div", { class: "actions" }, h("a", { class: "btn", href: "https://docs.google.com/spreadsheets/d/1Ct0xbvxWKjNf-NqusVelJ5rOdqWy6YzQrk1k5q7MteA/edit", target: "_blank", rel: "noopener", style: { display: "inline-flex", alignItems: "center", textDecoration: "none" }, text: "Open the sheet ↗" }))),
+    h("section", { class: "grid kpis" },
+      kpi("Ideas", String(all.length), newToday ? `${newToday} added today` : "none added today", newToday ? "good" : ""),
+      kpi("Listed", String(listed), "status says live or listed", ""),
+      kpi("Units sold", String(sold), "from the sheet's Units sold", sold ? "good" : ""),
+      kpi("Submitters", String(Object.keys(by).length), Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, n]) => `${k} ${n}`).join(", "), "")),
+    h("div", { class: "tabs" }, chip("", all.length), Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => chip(k, n))),
+    h("div", { class: "filters" }, search, status),
+    h("div", { class: "card" }, all.length ? wrap : h("div", { class: "empty", text: "The ideas list hasn't been copied in yet." })));
+}
+
+// ---------------------------------------------------------------- Agents & jobs: did everything run today?
+const JOB_NAMES = {
+  "radar-ingest-every-5-min": ["Trend Radar news fetch", "every 5 minutes"],
+  "radar-cleanup-daily": ["Trend Radar cleanup", "daily"],
+  "hq-etsy-every-10-min": ["Etsy order sync", "every 10 minutes"],
+};
+const DEVICE_NAMES = { mac: ["Mac", "sends Etsy orders as a backup"], pi: ["Raspberry Pi", "sends printer status 24/7"] };
+function opsFeed(O) {
+  const day0 = new Date(O.day_start || dayStart(etDate()));
+  const isToday = (t) => t && new Date(t) >= day0;
+  const feed = [];
+  for (const a of O.activity || []) if (isToday(a.at)) feed.push({ at: a.at, ok: !/fail|error/i.test(a.text), who: a.source, text: a.text, link: a.link });
+  for (const e of O.printer_events || []) if (isToday(e.at) && e.event !== "paused")
+    feed.push({ at: e.at, ok: e.event !== "failed", who: "Printer", text: `${e.event === "started" ? "Started" : e.event === "finished" ? "Finished" : "Failed"} ${plateShort(e.job)}` });
+  for (const o of O.new_orders || []) if (isToday(o.at)) feed.push({ at: o.at, ok: true, who: "Etsy", text: `New order from ${o.buyer || "a buyer"}: ${shortTitle({ title: o.title })}`, link: etsyOrderUrl(o.receipt_id) });
+  for (const k of O.api_keys || []) if (Number(k.today) > 0) feed.push({ at: k.last_used_at, ok: true, who: k.name, text: `Read the Trend Radar ${k.today} ${Number(k.today) === 1 ? "time" : "times"}` });
+  for (const j of O.cron || []) {
+    const [name] = JOB_NAMES[j.jobname] || [j.jobname];
+    if (Number(j.ok_today) > 0) feed.push({ at: j.last_ok, ok: true, who: "Cloud", text: `${name} ran ${j.ok_today} ${Number(j.ok_today) === 1 ? "time" : "times"}` });
+    if (Number(j.failed_today) > 0) feed.push({ at: j.last_ok || O.now, ok: false, who: "Cloud", text: `${name} failed ${j.failed_today} ${Number(j.failed_today) === 1 ? "time" : "times"}` });
+  }
+  for (const s of ((O.snapshots || {}).schedules || {}).items || []) if (isToday(s.last_run))
+    feed.push({ at: s.last_run, ok: !/fail|error/i.test(s.last_status || ""), who: "Claude", text: `${s.name}${s.last_status ? ` (${String(s.last_status).toLowerCase()})` : ""}` });
+  return feed.sort((a, b) => new Date(b.at) - new Date(a.at));
+}
+function feedRow(f) {
+  return h("div", { class: "feedrow" },
+    h("span", { class: `dot ${f.ok ? "green" : "red"}`, "aria-label": f.ok ? "OK" : "Problem" }),
+    h("span", { class: "ftime", text: hm(new Date(f.at)) }),
+    h("div", { class: "grow" }, f.link ? h("a", { class: "t qlink", href: f.link, target: "_blank", rel: "noopener noreferrer", text: f.text }) : h("div", { class: "t", text: f.text }),
+      h("div", { class: "sub", text: f.who })));
+}
+function statusDot(state) { return h("span", { class: `dot ${state}`, "aria-hidden": "true" }); }
+function viewOps() {
+  const O = S.ops || {};
+  const day0 = new Date(O.day_start || dayStart(etDate()));
+  const isToday = (t) => t && new Date(t) >= day0;
+  const feed = opsFeed(O);
+  const fails = feed.filter((f) => !f.ok).length;
+  const keys = O.api_keys || [];
+  const activeKeys = keys.filter((k) => Number(k.today) > 0 || isToday(k.last_used_at)).length;
+  const sch = (O.snapshots || {}).schedules;
+  const ideas = O.ideas || [];
+  const todayStr = etDate();
+  const ideasBy = {};
+  for (const i of ideas) if (String(i.date_added || "").slice(0, 10) === todayStr) { const k = (i.submitter || "").toLowerCase(); ideasBy[k] = (ideasBy[k] || 0) + 1; }
+  const ideasFor = (name) => Object.entries(ideasBy).filter(([k]) => k && (name.toLowerCase().includes(k) || k.includes(name.toLowerCase().split(" ")[0]))).reduce((s, [, n]) => s + n, 0);
+  const row = (state, title, sub, right) => h("div", { class: "row" }, statusDot(state), h("div", { class: "grow" }, h("div", { class: "t", text: title }), h("div", { class: "sub", text: sub })),
+    right ? h("span", { class: "sub strong", text: right }) : null);
+  return h("div", {},
+    h("div", { class: "head" }, h("div", {}, h("div", { class: "eyebrow", text: "Did everything run today?" }), h("h1", { text: "Agents & jobs" }))),
+    h("section", { class: "grid kpis" },
+      kpi("Ran OK today", String(feed.filter((f) => f.ok).length), "things in the feed below", "good"),
+      kpi("Problems today", String(fails), fails ? "see the red rows" : "none", fails ? "bad" : "good"),
+      kpi("Agents active", `${activeKeys} of ${keys.length}`, "used their Radar key today", activeKeys ? "good" : "warn"),
+      kpi("Ideas added today", String(Object.values(ideasBy).reduce((s, n) => s + n, 0)), "in the Ideas sheet", "")),
+    h("div", { class: "grid two" },
+      h("section", { class: "card" },
+        h("div", { class: "card-h" }, h("h2", { text: "Other agents" }), h("span", { class: "sub", text: "Radar API keys" })),
+        keys.length ? keys.map((k) => {
+          const ran = Number(k.today) > 0 || isToday(k.last_used_at), n = ideasFor(k.name);
+          return row(ran ? "green" : k.last_used_at ? "amber" : "gray", k.name,
+            `${ran ? "Ran today" : k.last_used_at ? `Last ran ${ago(k.last_used_at)}` : "Never used its key"}${n ? ` · ${n} new ${n === 1 ? "idea" : "ideas"}` : ""}`,
+            `${k.today || 0} today · ${k.week || 0} this week`);
+        }) : h("div", { class: "empty", text: "No agent keys yet." }),
+        h("div", { class: "sub", style: { marginTop: "8px" }, text: "Counted since Dec 20. An agent that reads the Radar another way won't show here." })),
+      h("section", { class: "card" },
+        h("div", { class: "card-h" }, h("h2", { text: "Claude's schedules" }), sch ? h("span", { class: "sub", text: `checked ${ago(sch._updated_at || sch.at)}` }) : null),
+        sch && (sch.items || []).length ? sch.items.map((s) => {
+          const bad = /fail|error/i.test(s.last_status || "");
+          return row(bad ? "red" : isToday(s.last_run) ? "green" : "gray", s.name,
+            `${s.when || ""}${s.last_run ? ` · last ran ${fmtDayTime(s.last_run)}${s.last_status ? ` (${String(s.last_status).toLowerCase()})` : ""}` : ""}`,
+            s.next_run ? `next ${dowShort(new Date(s.next_run))} ${hm(new Date(s.next_run))}` : null);
+        }) : h("div", { class: "empty", text: "Claude reports its schedules here." }))),
+    h("div", { class: "grid two" },
+      h("section", { class: "card" },
+        h("div", { class: "card-h" }, h("h2", { text: "Today's feed" }), h("span", { class: "sub", text: String(feed.length) })),
+        feed.length ? feed.slice(0, 60).map(feedRow) : h("div", { class: "empty", text: "Nothing has run yet today." })),
+      h("div", { class: "grid", style: { alignContent: "start" } },
+        h("section", { class: "card" },
+          h("div", { class: "card-h" }, h("h2", { text: "Cloud jobs" })),
+          (O.cron || []).map((j) => {
+            const [name, every] = JOB_NAMES[j.jobname] || [j.jobname, j.schedule];
+            return row(Number(j.failed_today) > 0 ? "red" : isToday(j.last_ok) ? "green" : "gray", name,
+              `${every} · last OK ${ago(j.last_ok)}`, `${j.ok_today || 0} OK${Number(j.failed_today) ? ` · ${j.failed_today} failed` : ""}`);
+          }),
+          O.radar_today ? h("div", { class: "sub", style: { marginTop: "8px" }, text: `Trend Radar today: ${O.radar_today.ok} of ${O.radar_today.fetches} feed checks OK, ${O.radar_today.new_items} new stories.` }) : null),
+        h("section", { class: "card" },
+          h("div", { class: "card-h" }, h("h2", { text: "Devices" })),
+          (O.devices || []).map((d) => {
+            const [name, what] = DEVICE_NAMES[d.name] || [d.name, ""];
+            const fresh = d.last_used_at && Date.now() - new Date(d.last_used_at) < 30 * 60000;
+            return row(fresh ? "green" : d.last_used_at ? "amber" : "gray", name, `${what} · last check-in ${ago(d.last_used_at)}`);
+          }),
+          h("div", { class: "sub", style: { marginTop: "8px" }, text: "The Mac can sleep: the cloud syncs Etsy orders on its own." })))));
 }
 
 // ---------------------------------------------------------------- Printers
