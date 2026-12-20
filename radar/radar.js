@@ -42,6 +42,7 @@ const SVG = (d, size = 16) => {
   return s;
 };
 const I = {
+  home: "M3 10.5L12 3l9 7.5|M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5",
   search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z|M21 21l-4.3-4.3",
   feed: "M4 11a9 9 0 0 1 9 9|M4 4a16 16 0 0 1 16 16|M5 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z",
   unread: "M22 12h-6l-2 3h-4l-2-3H2|M5.5 5.1L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z",
@@ -225,8 +226,10 @@ function navItem(href, icon, label, extra) {
 }
 function renderShell() {
   const side = h("nav", { class: "side", "aria-label": "Radar navigation" },
-    h("div", { class: "brand" }, h("img", { src: "/radar/icons/icon-192.png", alt: "" }),
-      h("div", {}, h("b", { text: "Trend Radar" }), h("small", { text: "BottegaLayers" }))),
+    h("a", { class: "brand", href: "/hq/", title: "Back to Bottega HQ", style: { color: "inherit", textDecoration: "none" } },
+      h("img", { src: "/radar/icons/icon-192.png", alt: "" }),
+      h("div", {}, h("b", { text: "Trend Radar" }), h("small", { text: "Part of Bottega HQ" }))),
+    navItem("/hq/", "home", "Back to Bottega HQ"),
     navItem("#/all", "feed", "All feeds"),
     navItem("#/unread", "unread", "Unread", h("span", { class: "count", id: "cnt-unread" })),
     navItem("#/trending", "trend", "Trending"),
@@ -503,6 +506,7 @@ function renderRail() {
 function renderMore() {
   $("#main").replaceChildren(topBar(), h("div", { class: "title-row" }, h("h1", { text: "More" })),
     h("div", { class: "panel" }, h("nav", {},
+      navItem("/hq/", "home", "Back to Bottega HQ"),
       navItem("#/insights", "trend", "Insights & feed health"),
       navItem("#/opportunities", "spark", "AI opportunities"),
       navItem("#/backlog", "kanban", "Product backlog"),
