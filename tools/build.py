@@ -285,7 +285,7 @@ def layout(path, title, desc, body, og="home", jsonld=()):
       <li><a href="/personalized-nursery-shelf/">Nursery shelf</a></li><li><a href="/personalized-tooth-fairy-box/">Tooth fairy box</a></li>
       <li><a href="/personalized-light-switch-guard/">Light switch guard</a></li><li><a href="/italian-flag-embroidered-shirt/">Italian flag shirts</a></li></ul></div>
     <div><h3>Shop</h3><ul><li><a href="{shop_link('footer')}" rel="noopener">Our Etsy shop</a></li>
-      <li><a href="/#how-it-works">How ordering works</a></li><li><a href="/#faq">FAQ</a></li></ul></div>
+      <li><a href="/#how-it-works">How ordering works</a></li><li><a href="/#faq">FAQ</a></li><li><a href="/privacy/">Privacy policy</a></li></ul></div>
   </div>
   <p class="fine">&copy; {datetime.date.today().year} BottegaLayers. All orders are placed and paid securely through Etsy.
   Brand names such as Tin Can, Yoto, Owala, HydroJug, Hatch, Nanit, Owlet, Toniebox, Kindle, Stickerbox, Camp Snap, Nex Playground and Tesla are used only to describe compatibility.
@@ -766,6 +766,27 @@ def collection_page(c):
 
 for _c in CATS:
     PAGES.append(collection_page(_c))
+
+PRIVACY_BODY = """<section><div class="wrap prose">
+<h1>Privacy policy</h1>
+<p class="note">Last updated December 19, 2026</p>
+<p>This policy explains what information bottegalayers.com collects and how it is used. BottegaLayers is a small US shop that sells made-to-order products through Etsy.</p>
+<h2>Orders and payments</h2>
+<p>We do not take orders, payments or account sign-ups on this website. Every purchase happens on Etsy, and Etsy's own privacy policy covers the name, address and payment details you give there. We only use your order details to make, ship and support your order, as Etsy allows.</p>
+<h2>Website analytics</h2>
+<p>This site uses Google Analytics to count visits and see which pages are useful. Google Analytics uses cookies and collects information such as pages viewed, the site that referred you, approximate location (city or region), device and browser type. We do not collect names, email addresses or other information that directly identifies you on this site, and we do not sell any data. You can opt out with Google's <a href="https://tools.google.com/dlpage/gaoptout" rel="nofollow">Analytics opt-out browser add-on</a> or by blocking cookies in your browser.</p>
+<h2>Google Search Console</h2>
+<p>We use Google Search Console to see how the site appears in Google search results. This uses aggregated search data only.</p>
+<h2>Links to Etsy</h2>
+<p>Links to Etsy include tags that tell us the visit came from this site. Once you are on Etsy, Etsy's privacy policy applies.</p>
+<h2>Children</h2>
+<p>This site is not directed at children under 13, and we do not knowingly collect information from them.</p>
+<h2>Changes and contact</h2>
+<p>We may update this policy and will change the date above when we do. For questions, message us through our <a href="SHOPLINK">Etsy shop</a>.</p>
+</div></section>"""
+PAGES.append(("/privacy/", layout("/privacy/", "Privacy Policy | BottegaLayers",
+              "How bottegalayers.com uses analytics and how orders placed on Etsy are handled.",
+              PRIVACY_BODY.replace("SHOPLINK", shop_link("privacy")))))
 
 
 # ---------------------------------------------------------------- write
