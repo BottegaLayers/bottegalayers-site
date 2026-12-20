@@ -129,6 +129,12 @@ REVIEWS = []
 if _rv_path.exists():
     _rv = json.load(open(_rv_path))
     _rv = _rv.get("reviews", []) if isinstance(_rv, dict) else _rv
+    for r in _rv:
+        r.setdefault("text", r.get("review", ""))
+        if isinstance(r.get("created_timestamp"), (int, float)):
+            r["created"] = r["created_timestamp"]
+        elif not isinstance(r.get("created"), (int, float)):
+            r["created"] = 0
     REVIEWS = [r for r in _rv if r.get("text") and r.get("rating", 5) == 5]
     REVIEWS.sort(key=lambda r: r.get("created", 0), reverse=True)
 
