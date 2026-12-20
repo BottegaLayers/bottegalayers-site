@@ -141,7 +141,8 @@ def main():
             payload["orders"], payload["window_start"] = orders()
         except SystemExit as e:                     # Etsy error: still send the printer, never a partial order list
             print("orders skipped:", e, file=sys.stderr)
-    payload["printer"], payload["printer_events"] = printer()
+    # Once the Raspberry Pi sends the printer (tools/hq/pi), set "printer": false in config.json.
+    payload["printer"], payload["printer_events"] = printer() if conf.get("printer", True) else (None, [])
     if payload["printer"] is None:
         payload.pop("printer")
     if dry:

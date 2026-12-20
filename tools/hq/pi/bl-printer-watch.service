@@ -1,0 +1,14 @@
+[Unit]
+Description=BottegaLayers printer watcher (read-only P1S status over LAN)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=norapi
+WorkingDirectory=/home/norapi/bottega-hq
+ExecStart=/home/norapi/bottega-hq/.venv/bin/python /home/norapi/bottega-hq/printer_status.py --watch
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
