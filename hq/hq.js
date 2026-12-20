@@ -659,7 +659,7 @@ function boardCard(l, i, lane, e) {
 
 // ---------------------------------------------------------------- Print queue: a calendar of print plates
 const HOUR_PX = 46;
-const hm = (d) => d.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const hm = (d) => d.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
 function addDays(ds, n) { const [y, m, d] = ds.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); }
 function dayStart(ds) { const [y, m, d] = ds.split("-").map(Number); return etToDate(y, m, d, "00:00"); }
 const normJob = (s) => String(s || "").toLowerCase().replace(/\.(3mf|gcode)$/, "").replace(/\s+/g, " ").trim();
@@ -781,7 +781,7 @@ function viewQueue() {
           h("span", { class: "mon", text: dt.toLocaleDateString("en-US", { timeZone: TZ, month: "short" }) }));
       })),
     h("div", { class: "cal-grid", style: { gridTemplateColumns: `52px repeat(${nDays}, minmax(0,1fr))`, height: `${24 * HOUR_PX}px` } },
-      h("div", { class: "gut hours" }, Array.from({ length: 24 }, (_, i) => h("span", { style: { top: `${i * HOUR_PX}px` }, text: i ? `${String(i).padStart(2, "0")}:00` : "" }))),
+      h("div", { class: "gut hours" }, Array.from({ length: 24 }, (_, i) => h("span", { style: { top: `${i * HOUR_PX}px` }, text: i ? `${i % 12 || 12} ${i < 12 ? "AM" : "PM"}` : "" }))),
       days.map((d) => dayCol(d, C.blocks, sched, d === today))));
   body.addEventListener("scroll", () => { S.calScroll = body.scrollTop; }, { passive: true });
   requestAnimationFrame(() => {
@@ -792,7 +792,7 @@ function viewQueue() {
   });
   return h("div", {},
     h("div", { class: "head" },
-      h("div", {}, h("div", { class: "eyebrow", text: "Print plates by time of day · 24 h, Eastern time (ET)" }), h("h1", { text: "Print queue" })),
+      h("div", {}, h("div", { class: "eyebrow", text: "Print plates by time of day · Eastern time (ET)" }), h("h1", { text: "Print queue" })),
       h("div", { class: "actions" },
         nav("←", "Earlier days", () => { S.calOff = (S.calOff || 0) - nDays; }),
         nav("Today", "Back to today", () => { S.calOff = 0; S.calScroll = null; }),

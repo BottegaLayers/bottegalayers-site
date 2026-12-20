@@ -283,7 +283,7 @@ details.notes summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--
 .feedrow{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line-2)}
 .feedrow:first-of-type{border-top:0}
 .feedrow .dot{margin-top:7px}
-.ftime{font-size:12px;font-weight:800;color:var(--muted);width:40px;flex:none;padding-top:2px;font-variant-numeric:tabular-nums}
+.ftime{font-size:12px;font-weight:800;color:var(--muted);width:62px;flex:none;padding-top:2px;font-variant-numeric:tabular-nums}
 .row .dot{margin-top:0}
 .sub.strong{font-weight:800;white-space:nowrap}
 
