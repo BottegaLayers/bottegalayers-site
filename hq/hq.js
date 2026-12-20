@@ -676,7 +676,13 @@ function calBlocks() {
   const P = S.plates || {};
   const plates = P.plates || [];
   const lines = S.queue || [];
-  const evs = (P.runs || (S.printers && S.printers.events) || []).slice().sort((a, b) => new Date(a.at) - new Date(b.at));
+  // a "started" right after a pause of the same job is a resume, not a new plate
+  const evs = (P.runs || (S.printers && S.printers.events) || []).slice().sort((a, b) => new Date(a.at) - new Date(b.at))
+    .filter((e, i, arr) => {
+      if (e.event !== "started") return true;
+      const prev = arr.slice(0, i).reverse().find((x) => x.event === "started" || x.event === "finished" || x.event === "failed");
+      return !(prev && prev.event === "started" && prev.job === e.job);
+    });
   const printer = ((S.today && S.today.printers) || [])[0];
   const st = (printer && printer.status) || {};
   const running = ["RUNNING", "PAUSE", "PREPARE"].includes(st.state);
@@ -689,7 +695,7 @@ function calBlocks() {
     let end = null, kind = "done";
     for (let j = i + 1; j < evs.length; j++) {
       const f = evs[j];
-      if (f.event === "started") { if (f.job !== e.job || new Date(f.at) - new Date(e.at) > 60000) { end = new Date(f.at); kind = "done"; } break; }
+      if (f.event === "started") { end = new Date(f.at); kind = "done"; break; }
       if ((f.event === "finished" || f.event === "failed") && f.job === e.job) { end = new Date(f.at); kind = f.event === "failed" ? "failed" : "done"; break; }
     }
     if (!end) {
