@@ -1,0 +1,4 @@
+config.json
+last_sync.json
+launchd.log
+.lock

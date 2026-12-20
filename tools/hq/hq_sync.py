@@ -7,7 +7,7 @@ ship-by date, totals. Never addresses, emails or payment details. Never prints k
 
 Usage:
   python3 hq_sync.py            # one sync
-  python3 hq_sync.py --setup    # create ~/BottegaLayers/hq/config.json with a new ingest key; prints its sha256 only
+  python3 hq_sync.py --setup    # create config.json (next to this script) with a new ingest key; prints its sha256 only
   python3 hq_sync.py --dry-run  # build the payload and print a summary, send nothing
 """
 import fcntl, hashlib, json, os, secrets, subprocess, sys, time, urllib.error, urllib.request
@@ -20,8 +20,8 @@ APP = HERE.parent                                   # ~/Etsy App
 sys.path.insert(0, str(APP / "order-watch"))
 import check_orders as co                           # reuses the Etsy sign-in + token refresh lock
 
-CONF_DIR = Path.home() / "BottegaLayers" / "hq"
-CONF = CONF_DIR / "config.json"
+CONF_DIR = HERE
+CONF = CONF_DIR / "config.json"           # mode 600, never committed
 URL = "https://uzflapbczybqeqvawrkw.supabase.co/functions/v1/hq-sync"
 PRINTER_DIR = APP / "printer-watch"
 ET = ZoneInfo("America/New_York")
