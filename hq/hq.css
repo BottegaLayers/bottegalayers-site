@@ -162,3 +162,10 @@ main{flex:1;min-width:0;padding:26px 30px 90px;max-width:1280px}
 .minwrap,.podwrap{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text-2)}
 .input.mins{width:84px;min-height:36px;padding:6px 8px}
 .schedgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:0 14px;margin-top:6px}
+.etsy-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.etsy-links .btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
+.etsy-links .btn.primary{color:#fff}
+.order-f{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
+.order-f .etsy-links{margin-top:0}
+a.qlink{display:block;color:inherit;text-decoration:none}
+a.qlink:hover{text-decoration:underline}

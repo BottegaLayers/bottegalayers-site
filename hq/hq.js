@@ -464,6 +464,16 @@ function viewOrders() {
     h("div", { class: "tabs" }, tab("open", `Open (${all.filter(isOpen).length})`), tab("all", `Last 45 days (${all.length})`)),
     h("div", { class: "card" }, list.length ? list.map(orderBlock) : h("div", { class: "empty", text: "No orders here." })));
 }
+// Links into Etsy (opens the Etsy app or site). The order page is where you buy the label, print it or mark it shipped.
+const etsyOrderUrl = (rid) => `https://www.etsy.com/your/orders/sold?order_id=${encodeURIComponent(rid)}`;
+const etsyListingUrl = (lid) => `https://www.etsy.com/listing/${encodeURIComponent(lid)}`;
+function etsyLinks(rid, items, compact) {
+  const lids = [...new Set((items || []).map((it) => it && it.listing_id).filter(Boolean))];
+  return h("div", { class: "etsy-links" },
+    rid ? h("a", { class: "btn small primary", href: etsyOrderUrl(rid), target: "_blank", rel: "noopener", text: compact ? "Order & label ↗" : "Order & label on Etsy ↗" }) : null,
+    lids.map((lid) => h("a", { class: "btn small", href: etsyListingUrl(lid), target: "_blank", rel: "noopener",
+      text: lids.length > 1 ? `Listing ${lids.indexOf(lid) + 1} ↗` : "Listing ↗" })));
+}
 function orderBlock(o) {
   const stages = [...new Set((o.lines || []).map((l) => l.stage))];
   return h("article", { class: "order" },
@@ -479,7 +489,7 @@ function orderBlock(o) {
       h("div", { class: "kv", text: itemDetail(it) || "No options" }))),
     o.buyer_note ? h("div", { class: "note", text: `Note from buyer: ${o.buyer_note}` }) : null,
     o.gift_message ? h("div", { class: "note", text: `Gift message: ${o.gift_message}` }) : null,
-    h("div", { class: "sub", style: { marginTop: "6px" }, text: `Order #${o.receipt_id}` }));
+    h("div", { class: "order-f" }, h("span", { class: "sub", text: `Order #${o.receipt_id}` }), etsyLinks(o.receipt_id, o.items)));
 }
 
 // ---------------------------------------------------------------- Print queue
@@ -533,7 +543,7 @@ function queueCard(l, i, lane, e) {
   notes.addEventListener("change", () => update(l, { p_notes: notes.value }));
   const late = daysUntil(l.ship_by) != null && daysUntil(l.ship_by) < 0 && l.stage !== "shipped";
   return h("div", { class: "qcard" },
-    h("div", { class: "t", text: itemTitle(l.item) }),
+    h("a", { class: "t qlink", href: etsyOrderUrl(l.receipt_id), target: "_blank", rel: "noopener", title: "Open this order on Etsy", text: itemTitle(l.item) }),
     h("div", { class: "sub", text: `${l.buyer || "Buyer"} · ${shipLabel(l.ship_by)}` }),
     e ? h("div", { class: "sub plan", text: planText(e) }) : null,
     planPill(l, e) ? h("div", { style: { marginTop: "6px" } }, planPill(l, e)) : null,
@@ -545,7 +555,8 @@ function queueCard(l, i, lane, e) {
       h("button", { class: "btn icon small", type: "button", "aria-label": "Move up", disabled: i === 0, onclick: () => move(-1), text: "↑" }),
       h("button", { class: "btn icon small", type: "button", "aria-label": "Move down", disabled: i === lane.length - 1, onclick: () => move(1), text: "↓" }),
       l.pod || !["new", "proof_sent", "to_print", "printing", "hold"].includes(l.stage) ? null : minutesInput(l)),
-    h("div", { style: { marginTop: "8px" } }, notes));
+    h("div", { style: { marginTop: "8px" } }, notes),
+    etsyLinks(l.receipt_id, [l.item], true));
 }
 
 function minutesInput(l) {
