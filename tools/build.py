@@ -124,6 +124,36 @@ def _apparel_key(i):
     return (d, k)
 ITALIAN_APPAREL = sorted(by(lambda x: x["section"] is None and "Embroidered" in x["title"]) + ["4641495409", "4641486426"], key=_apparel_key)
 
+_rv_path = Path(__file__).with_name("reviews.json")
+REVIEWS = []
+if _rv_path.exists():
+    _rv = json.load(open(_rv_path))
+    _rv = _rv.get("reviews", []) if isinstance(_rv, dict) else _rv
+    REVIEWS = [r for r in _rv if r.get("text") and r.get("rating", 5) == 5]
+    REVIEWS.sort(key=lambda r: r.get("created", 0), reverse=True)
+
+
+def reviews_section(ids=None, n=3, heading="What buyers say on Etsy", fill=True, cls=""):
+    ids = set(str(i) for i in ids) if ids else None
+    mine = [r for r in REVIEWS if ids is None or str(r.get("listing_id")) in ids]
+    if fill and ids is not None:
+        mine += [r for r in REVIEWS if r not in mine]
+    mine = mine[:n]
+    if not mine:
+        return ""
+    def one(r):
+        t = html.unescape(r["text"]).strip()
+        if len(t) > 300:
+            t = t[:297].rsplit(" ", 1)[0] + "..."
+        lid = str(r.get("listing_id"))
+        prod = short_title(LISTINGS[lid]["title"]) if lid in LISTINGS else ""
+        when = datetime.datetime.fromtimestamp(r["created"], datetime.timezone.utc).strftime("%B %Y") if r.get("created") else ""
+        meta = " · ".join(x for x in ("Verified Etsy buyer", prod, when) if x)
+        return f'<figure class="review"><div class="stars" aria-label="5 out of 5 stars">★★★★★</div><blockquote>{e(t)}</blockquote><figcaption>{e(meta)}</figcaption></figure>'
+    return (f'<section class="{cls}"><div class="wrap"><h2 class="center">{e(heading)}</h2>'
+            f'<div class="reviews">{"".join(one(r) for r in mine)}</div>'
+            f'<p class="center note"><a href="{SHOP}?utm_source=bottegalayers.com&amp;utm_medium=website&amp;utm_campaign=reviews#reviews" rel="noopener">Read all reviews on Etsy</a></p></div></section>')
+
 CATS = [
     dict(slug="kids-room", href="/kids-room/", label="Kids & nursery", og="4643632964",
          title="Personalized Kids Room & Nursery Accessories | BottegaLayers",
@@ -285,7 +315,7 @@ def layout(path, title, desc, body, og="home", jsonld=()):
       <li><a href="/personalized-nursery-shelf/">Nursery shelf</a></li><li><a href="/personalized-tooth-fairy-box/">Tooth fairy box</a></li>
       <li><a href="/personalized-light-switch-guard/">Light switch guard</a></li><li><a href="/italian-flag-embroidered-shirt/">Italian flag shirts</a></li></ul></div>
     <div><h3>Shop</h3><ul><li><a href="{shop_link('footer')}" rel="noopener">Our Etsy shop</a></li>
-      <li><a href="/#how-it-works">How ordering works</a></li><li><a href="/#faq">FAQ</a></li></ul></div>
+      <li><a href="/#how-it-works">How ordering works</a></li><li><a href="/#faq">FAQ</a></li><li><a href="/privacy/">Privacy policy</a></li></ul></div>
   </div>
   <p class="fine">&copy; {datetime.date.today().year} BottegaLayers. All orders are placed and paid securely through Etsy.
   Brand names such as Tin Can, Yoto, Owala, HydroJug, Hatch, Nanit, Owlet, Toniebox, Kindle, Stickerbox, Camp Snap, Nex Playground and Tesla are used only to describe compatibility.
@@ -366,6 +396,7 @@ home_body = f"""
   <h2 class="center">Customer favorites</h2>
   {lgrid(BESTSELLERS, "home-favorites")}
 </div></section>
+{reviews_section(n=6, cls="alt")}
 
 <section id="how-it-works"><div class="wrap">
   <h2 class="center">How it works</h2>
@@ -429,6 +460,7 @@ def product_page(slug, title, desc, h1, crumb, og, gallery, price, bullets, cta_
     <p class="note">Checkout, payment and buyer protection are handled by Etsy.</p>
   </div>
 </div>
+{reviews_section(products, n=3, cls="")}
 <section class="alt"><div class="wrap prose">{body}</div></section>
 {extra}
 <section><div class="wrap prose"><h2>Frequently asked questions</h2>{faq_html(faqs)}</div></section>
@@ -754,6 +786,7 @@ def collection_page(c):
 <section class="collection-head"><div class="wrap prose"><h1>{e(c['h1'])}</h1>{c['intro']}
 <p class="note">{len(ids)} designs. Every piece is ordered and paid for securely on Etsy.</p></div></section>
 <section class="alt"><div class="wrap collection">{secs}</div></section>
+{reviews_section(ids, n=3)}
 <section><div class="wrap prose"><h2>Frequently asked questions</h2>{faq_html(c['faqs'])}</div></section>
 {cat_strip()}
 """
@@ -766,6 +799,27 @@ def collection_page(c):
 
 for _c in CATS:
     PAGES.append(collection_page(_c))
+
+PRIVACY_BODY = """<section><div class="wrap prose">
+<h1>Privacy policy</h1>
+<p class="note">Last updated December 19, 2026</p>
+<p>This policy explains what information bottegalayers.com collects and how it is used. BottegaLayers is a small US shop that sells made-to-order products through Etsy.</p>
+<h2>Orders and payments</h2>
+<p>We do not take orders, payments or account sign-ups on this website. Every purchase happens on Etsy, and Etsy's own privacy policy covers the name, address and payment details you give there. We only use your order details to make, ship and support your order, as Etsy allows.</p>
+<h2>Website analytics</h2>
+<p>This site uses Google Analytics to count visits and see which pages are useful. Google Analytics uses cookies and collects information such as pages viewed, the site that referred you, approximate location (city or region), device and browser type. We do not collect names, email addresses or other information that directly identifies you on this site, and we do not sell any data. You can opt out with Google's <a href="https://tools.google.com/dlpage/gaoptout" rel="nofollow">Analytics opt-out browser add-on</a> or by blocking cookies in your browser.</p>
+<h2>Google Search Console</h2>
+<p>We use Google Search Console to see how the site appears in Google search results. This uses aggregated search data only.</p>
+<h2>Links to Etsy</h2>
+<p>Links to Etsy include tags that tell us the visit came from this site. Once you are on Etsy, Etsy's privacy policy applies.</p>
+<h2>Children</h2>
+<p>This site is not directed at children under 13, and we do not knowingly collect information from them.</p>
+<h2>Changes and contact</h2>
+<p>We may update this policy and will change the date above when we do. For questions, message us through our <a href="SHOPLINK">Etsy shop</a>.</p>
+</div></section>"""
+PAGES.append(("/privacy/", layout("/privacy/", "Privacy Policy | BottegaLayers",
+              "How bottegalayers.com uses analytics and how orders placed on Etsy are handled.",
+              PRIVACY_BODY.replace("SHOPLINK", shop_link("privacy")))))
 
 
 # ---------------------------------------------------------------- write
