@@ -13,7 +13,7 @@ const GOAL_PROFIT = 3000;          // monthly profit goal
 const PROFIT_PER_ITEM = 8.8;       // from the profit tracker (Dec 18): used only for the pace line
 const STAGES = [
   ["new", "New"], ["proof_sent", "Proof sent"], ["to_print", "To print"], ["printing", "Printing"],
-  ["printed", "Printed, to pack"], ["hold", "On hold"], ["shipped", "Shipped"],
+  ["printed", "Printed, to pack"], ["shipped", "Shipped"], ["delivered", "Delivered"], ["hold", "On hold"],
 ];
 const STAGE_NAME = Object.fromEntries(STAGES);
 
@@ -198,7 +198,7 @@ async function loadToday() {
 }
 async function loadOrders() { S.orders = await rpc("hq_orders", { p_days: 45 }); }
 async function loadQueue() {
-  const [q] = await Promise.all([rpc("hq_queue"), loadPrintSettings(), S.today ? null : rpc("hq_today").then((t) => { S.today = t; })]);
+  const [q] = await Promise.all([rpc("hq_queue"), loadPrintSettings(), rpc("hq_today").then((t) => { S.today = t; })]);
   S.queue = q;
 }
 async function loadPrintSettings() { S.ps = await rpc("hq_print_settings").catch(() => S.ps); }
@@ -485,25 +485,38 @@ function orderBlock(o) {
 // ---------------------------------------------------------------- Print queue
 function viewQueue() {
   const lines = S.queue || [];
-  const lanes = STAGES.filter(([id]) => id !== "shipped" || lines.some((l) => l.stage === "shipped"));
+  const lanes = STAGES.filter(([id]) => id !== "hold" || lines.some((l) => l.stage === "hold"));
   const tips = plateTips(lines);
   const printer = ((S.today && S.today.printers) || [])[0];
   const plan = planQueue(lines, printer);
   const lateN = [...plan.map.values()].filter((e) => e.late).length;
   const schedBtn = h("button", { class: "btn", type: "button", text: S.showSched ? "Close schedule" : "Print schedule", onclick: () => { S.showSched = !S.showSched; render(); } });
   return h("div", {},
-    h("div", { class: "head" }, h("div", {}, h("div", { class: "eyebrow", text: "Print order, top to bottom" }), h("h1", { text: "Print queue" })),
+    h("div", { class: "head" }, h("div", {}, h("div", { class: "eyebrow", text: "Print order, top to bottom · scroll sideways for every step" }), h("h1", { text: "Print queue" })),
       h("div", { class: "actions" }, schedBtn, syncButton())),
     plan.last ? h("div", { class: "tip", style: { marginBottom: "14px" }, text: `At this pace everything is printed by ~${fmtWhen(plan.last)}.${lateN ? ` ${lateN} ${lateN === 1 ? "item misses" : "items miss"} the ship-by date: move ${lateN === 1 ? "it" : "them"} up or print on a two-up plate.` : " Every item makes its ship-by date."}` }) : null,
     S.showSched ? scheduleEditor() : null,
     tips.length ? h("div", { style: { marginBottom: "14px" } }, tips.map((t) => h("div", { class: "tip", text: t }))) : null,
-    h("div", { class: "lanes" }, lanes.map(([id, label]) => {
+    h("div", { class: "lanes", tabindex: "0", "aria-label": "Board, scroll sideways for more steps" }, lanes.map(([id, label]) => {
       const ls = lines.filter((l) => l.stage === id);
-      if (!ls.length && ["hold"].includes(id)) return null;
+      const onPrinter = id === "printing" ? printerLaneCard(printer) : null;
       return h("section", { class: "lane", "aria-label": label },
         h("h3", {}, h("span", { text: label }), h("span", { text: String(ls.length) })),
-        ls.length ? ls.map((l, i) => queueCard(l, i, ls, plan.map.get(l.id))) : h("div", { class: "empty", text: "Empty" }));
+        onPrinter,
+        ls.length || onPrinter ? ls.map((l, i) => queueCard(l, i, ls, plan.map.get(l.id))) : h("div", { class: "empty", text: "Empty" }));
     })));
+}
+// What the printer is doing right now, shown at the top of the Printing column
+function printerLaneCard(p) {
+  const s = (p && p.status) || {};
+  if (!["RUNNING", "PAUSE", "PREPARE", "SLICING"].includes(s.state)) return null;
+  const left = s.minutes_left ? `${Math.floor(s.minutes_left / 60)} h ${s.minutes_left % 60} m left` : "";
+  return h("div", { class: "qcard onprinter" },
+    h("div", { class: "eyebrow", text: s.state === "PAUSE" ? "On the printer · paused" : "On the printer now" }),
+    h("div", { class: "t", text: s.job || "Current plate" }),
+    s.progress_pct != null ? h("div", { class: "bar" }, h("i", { style: { width: `${Math.min(100, s.progress_pct)}%` } })) : null,
+    h("div", { class: "sub", text: [s.progress_pct != null ? `${s.progress_pct}%` : null, left, s.eta ? `done ${s.eta}` : null].filter(Boolean).join(" · ") }),
+    h("div", { class: "sub", style: { marginTop: "6px" }, text: "Move the items on this plate to Printing to track them here." }));
 }
 function queueCard(l, i, lane, e) {
   const sel = h("select", { class: "select", "aria-label": `Stage for ${l.buyer || "order"}`, onchange: (e) => update(l, { p_stage: e.target.value }) },
