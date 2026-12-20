@@ -490,8 +490,8 @@ tc_faq = [
 ]
 PAGES.append(product_page(
     "personalized-tin-can-phone-wall-mount",
-    "Personalized Tin Can Phone Wall Mount with Name | BottegaLayers",
-    "A wall mount for the Tin Can kids phone with your child's name on top. Hidden screws, cord opening, custom colors. Made to order in the USA.",
+    "Personalized Tin Can Phone Holder & Wall Mount with Name | BottegaLayers",
+    "A wall mount and holder that fits the Tin Can kids phone, with your child's name on top. Hidden screws, cord opening, custom colors. Made to order in the USA.",
     "Personalized Tin Can Phone Wall Mount", "Tin Can phone wall mount", "tincan",
     [("tincan-room", PRODUCTS[0]["alt"]),
      ("tincan-jake", "Navy phone wall mount with the name Jake in orange, holding an orange kids phone in a boy's bedroom"),
