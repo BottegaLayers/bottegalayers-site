@@ -604,7 +604,7 @@ st_faq = [
 ]
 PAGES.append(product_page(
     "state-outline-stand",
-    "State Outline Stand & Country Shape Decor | BottegaLayers",
+    "State Outline Shelf Sitter Stand & Country Shape Decor | BottegaLayers",
     "Minimal 3D printed outline stands of US states and countries. Three sizes, your colors, on a weighted base. A housewarming or going-away gift that says home.",
     "State & Country Outline Stands", "State outline stands", "stand",
     [("stand-ca-desk", PRODUCTS[3]["alt"]),
