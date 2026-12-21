@@ -278,7 +278,7 @@ def layout(path, title, desc, body, og="home", jsonld=()):
 <head>
 <meta charset="utf-8">
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-NFM2S88ST1"></script>
-<script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());gtag('config','G-NFM2S88ST1');</script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());gtag('config','G-NFM2S88ST1');document.addEventListener('click',function(e){{var a=e.target.closest&&e.target.closest('a[href*="etsy.com"]');if(!a)return;var u=new URL(a.href),m=u.pathname.match(/listing\\/(\\d+)/),c=u.searchParams.get('utm_campaign')||'';gtag('event','etsy_click',{{listing_id:m?m[1]:'shop',link_location:c,page_path:location.pathname,link_url:a.href,transport_type:'beacon'}});}},true);</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{e(title)}</title>
 <meta name="description" content="{e(desc)}">
