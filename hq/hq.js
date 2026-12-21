@@ -664,8 +664,16 @@ const HOUR_PX = 46;
 const hm = (d) => d.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
 function addDays(ds, n) { const [y, m, d] = ds.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); }
 function dayStart(ds) { const [y, m, d] = ds.split("-").map(Number); return etToDate(y, m, d, "00:00"); }
-const normJob = (s) => String(s || "").toLowerCase().replace(/\.(3mf|gcode)$/, "").replace(/\s+/g, " ").trim();
-function plateMatches(p, job) { const a = normJob(p.name), b = normJob(job); return !!a && !!b && (b.startsWith(a) || a.startsWith(b)); }
+// "PLATE W1 - Whitney + 2 pink holders (pink, white)" and "W1 Whitney + 2 pink holders" are the same plate:
+// drop a leading "plate", file endings and punctuation, then match by prefix or by the plate code (W1, R7B).
+const normJob = (s) => String(s || "").toLowerCase().replace(/\.(3mf|gcode)$/, "").replace(/^\s*plate\b/, "").replace(/[^a-z0-9]+/g, " ").trim();
+const plateCode = (n) => { const c = n.split(" ")[0]; return /^[a-z]{1,2}\d+[a-z]?$/.test(c) ? c : ""; };
+function plateMatches(p, job) {
+  const a = normJob(p.name), b = normJob(job);
+  if (!a || !b) return false;
+  if (b.startsWith(a) || a.startsWith(b)) return true;
+  const ca = plateCode(a); return !!ca && ca === plateCode(b);
+}
 function plateMinutes(p, sched) {
   if (p.minutes) return p.minutes;
   const items = p.items || [];
