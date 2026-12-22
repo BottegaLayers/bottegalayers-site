@@ -1,5 +1,5 @@
 // Bottega HQ service worker: caches the app shell only. Supabase data is never cached.
-const CACHE = "hq-shell-v13";
+const CACHE = "hq-shell-v14";
 const SHELL = ["/hq/", "/hq/index.html", "/hq/hq.css", "/hq/hq.js", "/radar/config.js",
   "/radar/vendor/supabase-2.120.1.js", "/radar/icons/icon-192.png", "/hq/manifest.webmanifest"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
