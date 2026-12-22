@@ -163,6 +163,7 @@ function renderShell() {
 function route() {
   const v = (location.hash.replace(/^#\//, "") || "today").split("/")[0];
   S.view = NAV.some(([id]) => id === v) ? v : "today";
+  S.boardSel = null;
   document.querySelectorAll("[data-v]").forEach((a) => {
     const on = a.dataset.v === S.view;
     a.classList.toggle("on", on);
@@ -564,19 +565,23 @@ function viewOrders() {
     const list = S.orderTab === "open" ? all.filter(isOpen) : all;
     return h("div", {}, head, tabs, h("div", { class: "card" }, list.length ? list.map(orderBlock) : h("div", { class: "empty", text: "No orders here." })));
   }
-  const lanes = STAGES.filter(([id]) => id !== "hold" || lines.some((l) => l.stage === "hold"));
-  const printer = ((S.today && S.today.printers) || [])[0];
-  const plan = planQueue(lines, printer);
+  // Shipped and delivered lines are history: the board ends at "Printed, to pack"; the list tabs keep the rest.
+  const lanes = STAGES.filter(([id]) => !["shipped", "delivered"].includes(id) && (id !== "hold" || lines.some((l) => l.stage === "hold")));
+  const printers = (S.today && S.today.printers) || [];
+  const plan = planQueue(lines, printers[0]);
+  const sel = lines.find((l) => l.id === S.boardSel);
   return h("div", {}, head, tabs,
-    h("div", { class: "lanes", tabindex: "0", "aria-label": "Order board, scroll sideways for more steps" }, lanes.map(([id, label]) => {
+    h("div", { class: "lanes", tabindex: "0", "aria-label": "Order board" }, lanes.map(([id, label]) => {
       const ls = lines.filter((l) => l.stage === id);
-      const onPrinter = id === "printing" ? printerLaneCard(printer) : null;
+      const onPrinter = id === "printing" ? printers.map((p, i) => printerLaneCard(p, printers.length > 1 ? `P${i + 1}` : "")).filter(Boolean) : [];
       return h("section", { class: "lane", "aria-label": label },
-        h("h3", {}, h("span", { text: label }), h("span", { text: String(ls.length) })),
+        h("h3", {}, h("span", { text: label }), h("span", { class: "count", text: String(ls.length) })),
         onPrinter,
-        ls.length || onPrinter ? ls.map((l, i) => boardCard(l, i, ls, plan.map.get(l.id))) : h("div", { class: "empty", text: "Empty" }));
-    })));
+        ls.length || onPrinter.length ? ls.map((l) => boardCard(l, plan.map.get(l.id))) : h("div", { class: "empty lane-empty", text: "Nothing here" }));
+    })),
+    sel ? lineDrawer(sel, lines.filter((l) => l.stage === sel.stage), plan.map.get(sel.id)) : null);
 }
+function closeDrawer() { S.boardSel = null; render(); }
 // Links into Etsy (opens the Etsy app or site). The order page is where you buy the label, print it or mark it shipped.
 const etsyOrderUrl = (rid) => `https://www.etsy.com/your/orders/sold?order_id=${encodeURIComponent(rid)}`;
 const etsyListingUrl = (lid) => `https://www.etsy.com/listing/${encodeURIComponent(lid)}`;
@@ -612,18 +617,37 @@ function orderBlock(o) {
     h("div", { class: "order-f" }, h("span", { class: "sub", text: `Order #${o.receipt_id}` }), etsyLinks(o.receipt_id, o.items)));
 }
 // What the printer is doing right now, shown at the top of the Printing column
-function printerLaneCard(p) {
+function printerLaneCard(p, short) {
   const s = (p && p.status) || {};
   if (!["RUNNING", "PAUSE", "PREPARE", "SLICING"].includes(s.state)) return null;
   const left = s.minutes_left ? `${Math.floor(s.minutes_left / 60)} h ${s.minutes_left % 60} m left` : "";
   return h("a", { class: "qcard onprinter", href: "#/queue", style: { display: "block", color: "inherit", textDecoration: "none" } },
-    h("div", { class: "eyebrow", text: s.state === "PAUSE" ? "On the printer · paused" : "On the printer now" }),
+    h("div", { class: "eyebrow", text: `${short ? short + " · " : ""}${s.state === "PAUSE" ? "paused" : "printing now"}` }),
     h("div", { class: "t", text: s.job || "Current plate" }),
     s.progress_pct != null ? h("div", { class: "bar green" }, h("i", { style: { width: `${Math.min(100, s.progress_pct)}%` } })) : null,
     h("div", { class: "sub", text: [s.progress_pct != null ? `${s.progress_pct}%` : null, left, s.eta ? `done ${s.eta}` : null].filter(Boolean).join(" · ") }));
 }
-function boardCard(l, i, lane, e) {
-  const sel = h("select", { class: "select", "aria-label": `Step for ${l.buyer || "order"}`, onchange: (ev) => update(l, { p_stage: ev.target.value }) },
+// A compact card on the board; tap it to open everything about the line in a side panel.
+function boardCard(l, e) {
+  const late = daysUntil(l.ship_by) != null && daysUntil(l.ship_by) < 0 && !["shipped", "delivered"].includes(l.stage);
+  const owed = l.msg_step === "to_send" || l.msg_step === "after_delivery";
+  const tags = lineTags(l);
+  if (owed) tags.unshift(["owe", "Message to send"]);
+  if (l.buyer_note) tags.push(["", "Buyer note"]);
+  const when = l.pod ? "Printify makes it" : e ? (e.start ? `${fmtDur(e.min)} · starts ${fmtWhen(e.start)}` : "printing now") : "";
+  const open = () => { S.boardSel = l.id; render(); };
+  return h("button", { class: "qcard compact" + (late || (e && e.late) ? " late" : "") + (l.reprint ? " reprint" : "") + (S.boardSel === l.id ? " sel" : ""),
+    type: "button", "aria-label": `${l.buyer || "Order"}: ${shortTitle(l.item)}. Open details`, onclick: open },
+    h("div", { class: "qtop" },
+      h("span", { class: "t", text: l.buyer || "Buyer" }),
+      h("span", { class: `sub${late ? " latetxt" : ""}`, text: late ? "Late" : shipLabel(l.ship_by).replace("ship by ", "by ") })),
+    h("div", { class: "qitem", text: [shortTitle(l.item), colors(l.item).join(" + ")].filter(Boolean).join(" · ") }),
+    tagRow(tags),
+    when ? h("div", { class: `sub plan${e && e.late ? " latetxt" : ""}`, text: when + (e && e.late ? " · misses ship-by" : "") }) : null);
+}
+function lineDrawer(l, lane, e) {
+  const i = lane.indexOf(l);
+  const sel = h("select", { class: "select", "aria-label": "Step", onchange: (ev) => update(l, { p_stage: ev.target.value }) },
     STAGES.map(([id, label]) => { const o = h("option", { value: id, text: label }); if (id === l.stage) o.selected = true; return o; }));
   const move = (dir) => {
     const other = lane[i + dir];
@@ -631,36 +655,38 @@ function boardCard(l, i, lane, e) {
     const after = lane[i + dir * 2];
     update(l, { p_position: after ? (other.position + after.position) / 2 : other.position + dir });
   };
-  const notes = h("textarea", { class: "textarea", rows: "2", placeholder: "Notes (filament, proof status)", "aria-label": "Notes" });
+  const notes = h("textarea", { class: "textarea", rows: "3", placeholder: "Notes (filament, proof status)", "aria-label": "Notes" });
   notes.value = l.notes || "";
   notes.addEventListener("change", () => update(l, { p_notes: notes.value }));
-  const late = daysUntil(l.ship_by) != null && daysUntil(l.ship_by) < 0 && !["shipped", "delivered"].includes(l.stage);
   const file = l.file_path || ((l.plates || []).find((p) => p.file_path) || {}).file_path;
   const open = ["new", "proof_sent", "to_print", "printing", "hold"].includes(l.stage);
-  return h("div", { class: "qcard" + (late ? " late" : "") + (l.reprint ? " reprint" : "") },
-    h("div", { class: "qtop" },
-      h("a", { class: "t qlink", href: etsyOrderUrl(l.receipt_id), target: "_blank", rel: "noopener", title: "Open this order on Etsy", text: l.buyer || "Buyer" }),
-      h("span", { class: `sub${late ? " latetxt" : ""}`, text: late ? "Late" : shipLabel(l.ship_by).replace("ship by ", "by ") })),
-    h("div", { class: "qitem", text: itemTitle(l.item) }),
-    tagRow(lineTags(l)),
-    l.reason ? h("div", { class: "sub remake", text: `Remake: ${l.reason}` }) : null,
-    itemDetail(l.item) ? h("div", { class: "kv", text: itemDetail(l.item) }) : null,
-    e ? h("div", { class: "sub plan", text: planText(e) }) : null,
-    planPill(l, e) ? h("div", { style: { marginTop: "6px" } }, planPill(l, e)) : null,
-    l.buyer_note ? h("div", { class: "note", text: `Buyer note: ${l.buyer_note}` }) : null,
-    msgBox(l),
-    file ? pathRow(file) : null,
-    h("div", { class: "ctl" },
-      sel,
-      h("button", { class: "btn icon small", type: "button", "aria-label": "Move up", disabled: i === 0, onclick: () => move(-1), text: "↑" }),
-      h("button", { class: "btn icon small", type: "button", "aria-label": "Move down", disabled: i === lane.length - 1, onclick: () => move(1), text: "↓" }),
-      l.pod || !open ? null : minutesInput(l)),
-    h("details", { class: "notes", open: !!l.notes }, h("summary", { text: l.notes ? "Notes" : "Add a note" }), notes),
-    etsyLinks(l.receipt_id, [l.item], true));
+  const section = (title, ...kids) => h("div", { class: "dsec" }, h("div", { class: "dsec-h", text: title }), ...kids);
+  const panel = h("aside", { class: "drawer", role: "dialog", "aria-modal": "true", "aria-label": `${l.buyer || "Order"} details` },
+    h("div", { class: "drawer-h" },
+      h("div", {}, h("div", { class: "eyebrow", text: `${STAGE_NAME[l.stage] || l.stage} · ${shipLabel(l.ship_by)}` }), h("h2", { text: l.buyer || "Buyer" })),
+      h("button", { class: "btn icon", type: "button", "aria-label": "Close", text: "×", onclick: closeDrawer })),
+    h("div", { class: "drawer-b" },
+      h("div", { class: "t", text: itemTitle(l.item) }),
+      itemDetail(l.item) ? h("div", { class: "kv", text: itemDetail(l.item) }) : null,
+      tagRow(lineTags(l)),
+      l.reason ? h("div", { class: "sub remake", text: `Remake: ${l.reason}` }) : null,
+      l.buyer_note ? h("div", { class: "note", text: `Buyer note: ${l.buyer_note}` }) : null,
+      e || l.pod ? h("div", { class: "sub plan", text: l.pod ? "Printify makes it" : planText(e) + (e && e.late ? " · misses ship-by" : "") }) : null,
+      section("Step",
+        h("div", { class: "ctl" }, sel,
+          h("button", { class: "btn icon small", type: "button", "aria-label": "Move up in this column", disabled: i <= 0, onclick: () => move(-1), text: "↑" }),
+          h("button", { class: "btn icon small", type: "button", "aria-label": "Move down in this column", disabled: i === lane.length - 1, onclick: () => move(1), text: "↓" })),
+        l.pod || !open ? null : h("div", { class: "ctl" }, h("span", { class: "sub", text: "Print time" }), minutesInput(l))),
+      section("Message", msgBox(l)),
+      file ? section("Print file", pathRow(file)) : null,
+      section("Notes", notes),
+      section("Etsy", etsyLinks(l.receipt_id, [l.item]))));
+  return h("div", { class: "drawer-wrap" }, h("div", { class: "scrim", onclick: closeDrawer }), panel);
 }
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && S.boardSel) closeDrawer(); });
 
 // ---------------------------------------------------------------- Print queue: a calendar of print plates
-const HOUR_PX = 46;
+const HOUR_PX = 50;
 const hm = (d) => d.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
 function addDays(ds, n) { const [y, m, d] = ds.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); }
 function dayStart(ds) { const [y, m, d] = ds.split("-").map(Number); return etToDate(y, m, d, "00:00"); }
@@ -789,25 +815,37 @@ function calBlocks() {
 }
 function viewQueue() {
   const phone = window.innerWidth < 820;
-  const nDays = phone ? 3 : 7;
-  const today = etDate();
-  const first = addDays(today, (phone ? 0 : -1) + (S.calOff || 0));
-  const days = Array.from({ length: nDays }, (_, i) => addDays(first, i));
   const C = calBlocks();
   const names = C.printers.map((p) => p.name);
   if (S.printerF && !names.includes(S.printerF)) S.printerF = "";
   const lanes = S.printerF ? [S.printerF] : names;
+  // Fewer, wider days when each day is split into a lane per printer.
+  const nDays = phone ? (lanes.length > 1 ? 2 : 3) : (lanes.length > 1 ? 4 : 7);
+  const today = etDate();
+  const first = addDays(today, (phone ? 0 : -1) + (S.calOff || 0));
+  const days = Array.from({ length: nDays }, (_, i) => addDays(first, i));
   const shown = C.blocks.filter((b) => lanes.includes(b.printer));
   const sched = (S.ps && S.ps.schedule) || {};
   const nav = (label, aria, fn) => h("button", { class: "btn small", type: "button", "aria-label": aria, text: label, onclick: () => { fn(); render(); } });
   const lateN = shown.filter((b) => b.late).length;
-  const sumFor = (n, i) => {
+  // One "now / next" card per printer instead of a run-on sentence.
+  const nowNext = h("div", { class: "nownext" }, lanes.map((n) => {
+    const i = names.indexOf(n), pr = C.printers[i];
     const bs = shown.filter((b) => b.printer === n);
     const now = bs.find((b) => b.kind === "printing");
     const next = bs.find((b) => b.kind === "planned" || b.kind === "loose");
-    return `${C.printers.length > 1 ? `${printerShort(n, i)} (${n}): ` : ""}${now ? `printing ${plateShort(now.title)} until ${dowShort(now.end) === "today" ? "" : dowShort(now.end) + " "}${hm(now.end)}` : "free"}${next ? `, next ${plateShort(next.title)} ${dowShort(next.start)} ${hm(next.start)}` : ""}`;
-  };
-  const summary = lanes.map((n) => sumFor(n, names.indexOf(n))).join(" · ") + (C.last && !S.printerF ? ` · all done ~${dowShort(C.last)} ${hm(C.last)} ET` : " ET");
+    const [dot, txt] = pr ? printerState(pr) : ["", ""];
+    const go = (b) => () => { S.calSel = b.key; render(); };
+    return h("div", { class: "nn" },
+      h("div", { class: "nn-h" }, h("span", { class: `dot ${dot}`, "aria-hidden": "true" }), h("b", { text: printerShort(n, i) }), h("span", { class: "sub", text: `${n} · ${txt}` })),
+      now ? h("button", { class: "nn-row", type: "button", onclick: go(now) }, h("span", { class: "nn-k", text: "Now" }),
+        h("span", { class: "nn-v", text: plateShort(now.title) }), h("span", { class: "sub", text: `until ${dowShort(now.end) === "today" ? "" : dowShort(now.end) + " "}${hm(now.end)}` }))
+        : h("div", { class: "nn-row" }, h("span", { class: "nn-k", text: "Now" }), h("span", { class: "nn-v muted", text: "Free" })),
+      next ? h("button", { class: "nn-row", type: "button", onclick: go(next) }, h("span", { class: "nn-k", text: "Next" }),
+        h("span", { class: "nn-v", text: plateShort(next.title) }), h("span", { class: "sub", text: `${dowShort(next.start)} ${hm(next.start)}` }))
+        : h("div", { class: "nn-row" }, h("span", { class: "nn-k", text: "Next" }), h("span", { class: "nn-v muted", text: "Nothing planned" })));
+  }));
+  const summary = (C.last && !S.printerF ? `Everything planned is done ~${dowShort(C.last)} ${hm(C.last)} ET` : "");
   const plateCount = C.plates.filter((p) => ["planned", "printing"].includes(p.status)).length;
   const multi = lanes.length > 1;
   const body = h("div", { class: "cal-scroll", id: "calscroll" },
@@ -835,7 +873,7 @@ function viewQueue() {
     const [dot, txt] = pr ? printerState(pr) : [null, null];
     return h("button", { class: "tab" + ((S.printerF || "") === val ? " on" : ""), type: "button", "aria-pressed": String((S.printerF || "") === val),
       onclick: () => { S.printerF = val; try { localStorage.setItem("hq-printer-filter", val); } catch {} render(); } },
-      dot ? h("span", { class: `dot ${dot}`, "aria-hidden": "true" }) : null, label, txt ? h("span", { class: "chipsub", text: ` · ${txt}` }) : null);
+      dot ? h("span", { class: `dot ${dot}`, "aria-hidden": "true" }) : null, label);
   };
   return h("div", {},
     h("div", { class: "head" },
@@ -847,7 +885,9 @@ function viewQueue() {
         S.plates ? h("button", { class: "btn small primary", type: "button", text: "+ New plate", onclick: () => newPlate() }) : null,
         h("button", { class: "btn small", type: "button", text: S.showSched ? "Close schedule" : "Print schedule", onclick: () => { S.showSched = !S.showSched; render(); } }))),
     C.printers.length > 1 ? h("div", { class: "tabs" }, chip("", "All printers"), C.printers.map((p, i) => chip(p.name, `${printerShort(p.name, i)} · ${p.name}`, p))) : null,
-    h("div", { class: "tip calsum", text: summary + (lateN ? ` · ${lateN} ${lateN === 1 ? "plate misses" : "plates miss"} a ship-by date` : "") }),
+    nowNext,
+    summary || lateN ? h("div", { class: "sub calsum2" }, summary,
+      lateN ? h("span", { class: "latetxt", text: `${summary ? " · " : ""}${lateN} ${lateN === 1 ? "plate misses" : "plates miss"} a ship-by date` }) : null) : null,
     S.showSched ? scheduleEditor() : null,
     h("div", { class: "calwrap" },
       h("div", { class: "card calcard" }, body,
@@ -860,6 +900,10 @@ function viewQueue() {
 }
 const dowShort = (d) => etDate(d) === etDate() ? "today" : etDate(d) === etDate(new Date(Date.now() + 86400000)) ? "tomorrow"
   : d.toLocaleDateString("en-US", { timeZone: TZ, weekday: "short" });
+// "PLATE TX2 - Jennifer Texas base (brown)" -> "TX2" for the block's first line, the rest below it.
+const blkCode = (t) => plateShort(t).split(/ [-–] /)[0];
+const blkRest = (t) => plateShort(t).split(/ [-–] /).slice(1).join(" - ");
+const fmtDurShort = (m) => { m = Math.round(m); return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, "0") : ""}` : `${m}m`; };
 function dayCol(ds, blocks, sched, isToday, lanes) {
   const d0 = dayStart(ds), d1 = dayStart(addDays(ds, 1)), span = d1 - d0, H = 24 * HOUR_PX;
   const y = (t) => ((t - d0) / span) * H;
@@ -884,9 +928,9 @@ function dayCol(ds, blocks, sched, isToday, lanes) {
       style: { top: `${top}px`, height: `${hgt}px`, ...pos },
       "aria-label": `${plateShort(b.title)}, ${b.printer || ""}, ${hm(b.start)} to ${hm(b.end)}`,
       onclick: () => { S.calSel = b.key; render(); } },
-      h("b", { text: plateShort(b.title) }),
-      hgt > 34 ? h("span", { text: `${hm(b.start)}–${hm(b.end)}${b.pct != null ? ` · ${b.pct}%` : ""}` }) : null,
-      hgt > 56 && who ? h("span", { class: "who", text: who }) : null,
+      h("b", { text: blkCode(b.title) }),
+      hgt > 34 ? h("span", { text: `${fmtDurShort((b.end - b.start) / 60000)} · ${hm(b.start).replace(/:00/, "").replace(" AM", "a").replace(" PM", "p")}${b.pct != null ? ` · ${b.pct}%` : ""}` }) : null,
+      hgt > 56 ? h("span", { class: "who", text: who || blkRest(b.title) }) : null,
       hgt > 76 && b.late ? h("span", { class: "who", text: "Misses ship-by" }) : null));
   }
   if (isToday) kids.push(h("div", { class: "nowline", style: { top: `${y(new Date())}px` } }));
