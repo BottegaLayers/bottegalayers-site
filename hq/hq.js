@@ -694,8 +694,9 @@ function dayStart(ds) { const [y, m, d] = ds.split("-").map(Number); return etTo
 // drop a leading "plate", file endings and punctuation, then match by prefix or by the plate code (W1, R7B).
 const normJob = (s) => String(s || "").toLowerCase().replace(/\.(3mf|gcode)$/, "").replace(/^\s*plate\b/, "").replace(/[^a-z0-9]+/g, " ").trim();
 // A plate code is "W1", "R7B", or, after a leading "PLATE", a short word like "BOS" or "NYC".
-const plateCode = (raw) => { const n = normJob(raw), c = n.split(" ")[0];
-  return /^[a-z]{1,2}\d+[a-z]?$/.test(c) || (/^\s*plate\b/i.test(String(raw || "")) && /^[a-z][a-z0-9]{1,4}$/.test(c)) ? c : ""; };
+// "PLATE <code>" anywhere in the name wins (jobs can be named "P1-2 overnight - PLATE DC - ...").
+const plateCode = (raw) => { const m = String(raw || "").toLowerCase().match(/\bplate[^a-z0-9]+([a-z][a-z0-9]{0,4})\b/);
+  if (m) return m[1]; const c = normJob(raw).split(" ")[0]; return /^[a-z]{1,2}\d+[a-z]?$/.test(c) ? c : ""; };
 function plateMatches(p, job) {
   const a = normJob(p.name), b = normJob(job);
   if (!a || !b) return false;
