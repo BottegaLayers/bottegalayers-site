@@ -96,7 +96,7 @@ def lcard(lid, campaign="grid"):
 
 
 def lgrid(ids, campaign="grid"):
-    return '<div class="grid">' + "".join(lcard(i, campaign) for i in ids) + "</div>"
+    return '<div class="grid">' + "".join(lcard(i, campaign) for i in ids if str(i) in LISTINGS) + "</div>"
 
 
 def by(pred):
@@ -114,7 +114,7 @@ def _office_groups():
             ("Funny pen holders", pens), ("More office fun", rest)]
 
 
-_DESIGN_ORDER = ["Moka Pot", "Lemon", "Mount Etna", "Sicily", "Italian Flag", "Little Italian Car", "Vintage Sports Car", "Retro Supercar", "Wedge Supercar"]
+_DESIGN_ORDER = ["Moka Pot", "Lemon", "Mount Etna", "Trinacria", "Sicily", "Italian Flag", "Little Italian Car", "Vintage Sports Car", "Retro Supercar", "Wedge Supercar"]
 _KIND_ORDER = ["Sweatshirt", "Shirt", "T-Shirt", "Hat"]
 def _apparel_key(i):
     t = LISTINGS[i]["title"]
@@ -122,7 +122,9 @@ def _apparel_key(i):
     first = t.split(",")[0]
     k = next((n for n, w in enumerate(_KIND_ORDER) if first.endswith(w)), 9)
     return (d, k)
-ITALIAN_APPAREL = sorted(by(lambda x: x["section"] is None and "Embroidered" in x["title"]) + ["4641495409", "4641486426"], key=_apparel_key)
+_APPAREL_WORDS = ("Shirt", "Tee", "Sweatshirt", "Crewneck", "Hat", "Cap", "Hoodie")
+ITALIAN_APPAREL = sorted(set(by(lambda x: x["section"] is None and any(w in x["title"].split(",")[0] for w in _APPAREL_WORDS))
+                             + [i for i in ("4641495409", "4641486426") if i in LISTINGS]), key=_apparel_key)
 
 _rv_path = Path(__file__).with_name("reviews.json")
 REVIEWS = []
@@ -183,7 +185,8 @@ message on Etsy and we print it raised in a second color. They make easy birthda
 cost less than a dinner out.</p>""",
          groups=[("For kids and families", ["4637943808", "4643632964", "4643633174", "4639020105", "4636214134", "4643771280", "4643777853", "4643771364", "4642167445", "4643024763", "4639472947"]),
                  ("For couples, home and holidays", ["4643883751", "4643886291", "4643883617", "4643777955", "4643770730", "4643771178", "4635709747", "4639810278"]),
-                 ("Sports keepsake display stands", ["4643793456", "4643800487", "4643793572"]),
+                 ("Sports, running and equestrian keepsakes", by(lambda x: x["section"] in ("Sports & Keepsakes", "Equestrian"))),
+                 ("For gamers", by(lambda x: x["section"] == "Gamer Gear")),
                  ("For water bottles, cars and reading", ["4634980046", "4634984733", "4643771442", "4636577558", "4634979692", "4643778045"]),
                  ("For desk and garden", ["4643012528", "4643031997", "4643031677", "4643040291", "4634980104", "4634975781"])],
          faqs=[("How do I add the name?", "On the Etsy listing, type the name or text exactly as you want it in the personalization box. Most items also let you pick the main color and the color of the text."),
@@ -230,7 +233,7 @@ stakes with any text, a fluted propagation station for glass test tubes, and sta
 crewnecks and dad hats: a moka pot, a Sicilian lemon, Mount Etna, the outline of Sicily, a slim Italian flag and classic Italian-style cars.
 Plus 3D printed pieces for the home: the Sicilian Trinacria on a wall plaque and valet tray, an Italy coaster set, the peninsula drawn in one
 line on a stand, and a pinched-fingers bread clip for anyone who talks with their hands.</p>""",
-         groups=[("Embroidered tees, sweatshirts and hats", ITALIAN_APPAREL),
+         groups=[("Tees, sweatshirts and hats", ITALIAN_APPAREL),
                  ("Italian and Sicilian home gifts", ["4643884661", "4634997841", "4635002898", "4634698132", "4639462340"])],
          faqs=[("Are the shirts printed or embroidered?", "Embroidered. Each design is stitched small on the left chest of the tee or crewneck, or on the front of the hat."),
                ("Who makes the apparel?", "Our embroidered apparel is stitched to order by our production partner and ships directly to you. The 3D printed pieces are made on our own printers."),
@@ -238,6 +241,38 @@ line on a stand, and a pinched-fingers bread clip for anyone who talks with thei
                ("What sizes are available?", "Sizes and colors are listed on each Etsy page, along with a size chart.")]),
 ]
 
+
+# Every live listing lands somewhere: drop ids no longer active on Etsy, then put
+# any listing not yet placed into a category group based on its Etsy section.
+_SECTION_HOME = {
+    "Kids Room": ("kids-room", "Display shelves and desk organizers"),
+    "Bottle, Car & Device": ("personalized-gifts", "For water bottles, cars and reading"),
+    "Love & Holidays": ("personalized-gifts", "For couples, home and holidays"),
+    "Sports & Keepsakes": ("personalized-gifts", "Sports, running and equestrian keepsakes"),
+    "Equestrian": ("personalized-gifts", "Sports, running and equestrian keepsakes"),
+    "Gamer Gear": ("personalized-gifts", "For gamers"),
+    "Funny Office Gifts": ("funny-office-gifts", "More office fun"),
+    "Funny Gifts": ("funny-trinket-dishes", "Ring dishes and catchall trays"),
+    "Home & Plants": ("plant-gifts", "Propagation and display"),
+    "Italian": ("italian-gifts", "Italian and Sicilian home gifts"),
+    None: ("italian-gifts", "Tees, sweatshirts and hats"),
+}
+_bycat = {c["slug"]: c for c in CATS}
+for c in CATS:
+    c["groups"] = [(h, [i for i in dict.fromkeys(g) if i in LISTINGS]) for h, g in c["groups"]]
+_placed = {i for c in CATS for _, g in c["groups"] for i in g} | set(by(lambda x: x["section"] == "Map Outline Stands"))
+for _lid, _x in sorted(LISTINGS.items(), key=lambda kv: kv[0], reverse=True):
+    if _lid in _placed:
+        continue
+    _slug, _head = _SECTION_HOME.get(_x["section"], ("personalized-gifts", "More new designs"))
+    _groups = _bycat[_slug]["groups"]
+    _hit = next((g for h, g in _groups if h == _head), None)
+    if _hit is None:
+        _groups.append((_head, [_lid]))
+    else:
+        _hit.append(_lid)
+for c in CATS:
+    c["groups"] = [(h, g) for h, g in c["groups"] if g]
 
 CAT_LINKS = [(c["label"], c["href"]) for c in CATS[:3]] + [("Map outline stands", "/state-outline-stand/")] + \
     [(c["label"], c["href"]) for c in CATS[3:]] + [("Water bottle name plates", "/owala-name-plate/")]
@@ -358,6 +393,7 @@ def card(p):
 
 # ---------------------------------------------------------------- home
 BESTSELLERS = ["4637943808", "4639472947", "4634980046", "4643632964", "4639020105", "4643011814", "4643012680", "4634230325"]
+BESTSELLERS = [i for i in BESTSELLERS if i in LISTINGS]
 CAT_TILES = [(c["label"], c["href"], c["og"], len([i for _, g in c["groups"] for i in g])) for c in CATS[:3]] + \
     [("Map outline stands", "/state-outline-stand/", "4634218084", len(by(lambda x: x["section"] == "Map Outline Stands")))] + \
     [(c["label"], c["href"], c["og"], len([i for _, g in c["groups"] for i in g])) for c in CATS[3:]]
