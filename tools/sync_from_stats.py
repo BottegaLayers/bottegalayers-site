@@ -1,0 +1,44 @@
+"""Sync listings, images and reviews from a local clone of the private site-stats repo.
+
+Usage: python3 tools/sync_from_stats.py /path/to/site-stats
+Copies data/listings.json and data/reviews.json into tools/, converts new or
+changed data/listing-img/<id>.jpg to img/l/<id>.webp (570px), deletes images of
+listings that are no longer active, then prints what changed. Run build.py after.
+"""
+import json, os, shutil, sys
+from pathlib import Path
+from PIL import Image
+
+stats = Path(sys.argv[1])
+site = Path(__file__).resolve().parent.parent
+tools, imgdir = site / "tools", site / "img" / "l"
+
+old = {str(x["listing_id"]): x for x in json.loads((tools / "listings.json").read_text())}
+new_list = json.loads((stats / "data" / "listings.json").read_text())
+new = {str(x["listing_id"]): x for x in new_list}
+if len(new) < 0.5 * len(old):
+    sys.exit(f"refusing: export has {len(new)} listings vs {len(old)} on the site (looks broken)")
+
+added = [i for i in new if i not in old]
+removed = [i for i in old if i not in new]
+changed_img = [i for i in new if i in old and new[i].get("image_id") != old[i].get("image_id")]
+
+for lid in new:
+    src = stats / "data" / "listing-img" / f"{lid}.jpg"
+    dst = imgdir / f"{lid}.webp"
+    if src.exists() and (not dst.exists() or lid in changed_img or lid in added):
+        im = Image.open(src).convert("RGB")
+        if im.width > 570:
+            im = im.resize((570, round(im.height * 570 / im.width)), Image.LANCZOS)
+        im.save(dst, "WEBP", quality=80)
+for lid in removed:
+    (imgdir / f"{lid}.webp").unlink(missing_ok=True)
+
+(tools / "listings.json").write_text(json.dumps(new_list, indent=1, ensure_ascii=False) + "\n")
+rv = stats / "data" / "reviews.json"
+if rv.exists() and "error" not in json.loads(rv.read_text()):
+    shutil.copy(rv, tools / "reviews.json")
+
+print(json.dumps({"added": [(i, new[i]["title"][:60]) for i in added],
+                  "removed": [(i, old[i]["title"][:60]) for i in removed],
+                  "new_images": changed_img}, ensure_ascii=False, indent=1))
