@@ -693,12 +693,14 @@ function dayStart(ds) { const [y, m, d] = ds.split("-").map(Number); return etTo
 // "PLATE W1 - Whitney + 2 pink holders (pink, white)" and "W1 Whitney + 2 pink holders" are the same plate:
 // drop a leading "plate", file endings and punctuation, then match by prefix or by the plate code (W1, R7B).
 const normJob = (s) => String(s || "").toLowerCase().replace(/\.(3mf|gcode)$/, "").replace(/^\s*plate\b/, "").replace(/[^a-z0-9]+/g, " ").trim();
-const plateCode = (n) => { const c = n.split(" ")[0]; return /^[a-z]{1,2}\d+[a-z]?$/.test(c) ? c : ""; };
+// A plate code is "W1", "R7B", or, after a leading "PLATE", a short word like "BOS" or "NYC".
+const plateCode = (raw) => { const n = normJob(raw), c = n.split(" ")[0];
+  return /^[a-z]{1,2}\d+[a-z]?$/.test(c) || (/^\s*plate\b/i.test(String(raw || "")) && /^[a-z][a-z0-9]{1,4}$/.test(c)) ? c : ""; };
 function plateMatches(p, job) {
   const a = normJob(p.name), b = normJob(job);
   if (!a || !b) return false;
   if (b.startsWith(a) || a.startsWith(b)) return true;
-  const ca = plateCode(a); return !!ca && ca === plateCode(b);
+  const ca = plateCode(p.name); return !!ca && ca === plateCode(job);
 }
 function plateMinutes(p, sched) {
   if (p.minutes) return p.minutes;
