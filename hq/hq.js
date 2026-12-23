@@ -300,6 +300,9 @@ function nextStart(from, sched) {           // earliest time >= from inside a sc
   const days = (sched && sched.days) || {};
   for (let i = 0; i < 21; i++) {
     const p = etParts(new Date(from.getTime() + i * 86400000));
+    const ymd = `${p.y}-${String(p.m).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`;
+    // "away": [["2026-12-24", "2026-12-27"]] = ET dates (inclusive) when nobody can start a plate.
+    if (((sched && sched.away) || []).some(([f, t]) => ymd >= f && ymd <= (t || f))) continue;
     for (const [a, b] of (days[p.wd] || []).slice().sort()) {
       const ws = etToDate(p.y, p.m, p.d, a), we = etToDate(p.y, p.m, p.d, b);
       if (from < we) return from > ws ? from : ws;
