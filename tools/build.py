@@ -254,7 +254,7 @@ _SECTION_HOME = {
     "Gamer Gear": ("personalized-gifts", "For gamers"),
     "Funny Office Gifts": ("funny-office-gifts", "More office fun"),
     "Funny Gifts": ("funny-trinket-dishes", "Ring dishes and catchall trays"),
-    "Home & Plants": ("plant-gifts", "Propagation and display"),
+    "Home & Plants": ("personalized-gifts", "For couples, home and holidays"),
     "Italian": ("italian-gifts", "Italian and Sicilian home gifts"),
     None: ("italian-gifts", "Tees, sweatshirts and hats"),
 }
@@ -754,7 +754,7 @@ tcc_faq = [
 ]
 PAGES.append(product_page(
     "tin-can-phone-number-cards",
-    "Kids Phone Number Cards for Tin Can Phone | BottegaLayers",
+    "Kids Phone Number & Calling Cards for Tin Can Phone | BottegaLayers",
     "Picture contact cards for kids' Tin Can phones: big raised icons for kids who can't read yet, a label pocket for each number, and a scalloped wall holder.",
     "Kids Phone Number Cards for the Tin Can Phone", "Tin Can phone number cards", "4639472947",
     [("l/4639472947", "Wall holder with picture contact cards for a kids phone")],
