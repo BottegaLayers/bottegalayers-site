@@ -8,6 +8,8 @@ from pathlib import Path
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "../site")
 DOMAIN = "https://bottegalayers.com"
 SHOP = "https://www.etsy.com/shop/BottegaLayers"
+INSTAGRAM = "https://www.instagram.com/bottegalayers/"
+YOUTUBE = "https://www.youtube.com/channel/UCeRu_P_t3Jdjyug2TNudWXw"
 TODAY = datetime.date.today().isoformat()
 UTM = "utm_source=bottegalayers.com&utm_medium=website"
 
@@ -280,7 +282,7 @@ CAT_LINKS = [(c["label"], c["href"]) for c in CATS[:3]] + [("Map outline stands"
 
 ORG = {
     "@context": "https://schema.org", "@type": "Organization", "name": "BottegaLayers",
-    "url": DOMAIN + "/", "logo": DOMAIN + "/apple-touch-icon.png", "sameAs": [SHOP],
+    "url": DOMAIN + "/", "logo": DOMAIN + "/apple-touch-icon.png", "sameAs": [SHOP, INSTAGRAM, YOUTUBE],
 }
 
 
@@ -357,7 +359,8 @@ def layout(path, title, desc, body, og="home", jsonld=()):
       <li><a href="/personalized-nursery-shelf/">Nursery shelf</a></li><li><a href="/personalized-tooth-fairy-box/">Tooth fairy box</a></li>
       <li><a href="/personalized-light-switch-guard/">Light switch guard</a></li><li><a href="/italian-flag-embroidered-shirt/">Italian flag shirts</a></li></ul></div>
     <div><h3>Shop</h3><ul><li><a href="{shop_link('footer')}" rel="noopener">Our Etsy shop</a></li>
-      <li><a href="/#how-it-works">How ordering works</a></li><li><a href="/#faq">FAQ</a></li><li><a href="/privacy/">Privacy policy</a></li></ul></div>
+      <li><a href="/#how-it-works">How ordering works</a></li><li><a href="/#faq">FAQ</a></li><li><a href="/privacy/">Privacy policy</a></li></ul>
+      <h3 style="margin-top:18px">Follow us</h3><ul><li><a href="{INSTAGRAM}" rel="noopener me">Instagram</a></li><li><a href="{YOUTUBE}" rel="noopener me">YouTube</a></li></ul></div>
   </div>
   <p class="fine">&copy; {datetime.date.today().year} BottegaLayers. All orders are placed and paid securely through Etsy.
   Brand names such as Tin Can, Yoto, Owala, HydroJug, Hatch, Nanit, Owlet, Toniebox, Kindle, Stickerbox, Camp Snap, Nex Playground and Tesla are used only to describe compatibility.
