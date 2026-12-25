@@ -612,7 +612,7 @@ ow_faq = [
 PAGES.append(product_page(
     "owala-name-plate",
     "Custom Name Plate for Owala FreeSip Bottles | BottegaLayers",
-    "Personalized name plate that fits Owala FreeSip water bottles. Two colors, raised name, made to order. A small, easy gift for team, school or the office.",
+    "Custom Owala name plate: a personalized name tag that fits the Owala FreeSip lid. Raised name in a second color, made to order. An easy gift for team, school or the office.",
     "Custom Name Plate for Owala FreeSip Bottles", "Owala bottle name plate", "owala",
     [("owala-bottle", PRODUCTS[2]["alt"]),
      ("owala-plates", "Three name plates reading Olivia, Mason and Ava in different colors")],

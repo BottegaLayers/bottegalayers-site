@@ -779,7 +779,7 @@
    "kids room decor"
   ],
   "has_personalization": true,
-  "image_id": 9119163869,
+  "image_id": 9097923390,
   "w": 2000,
   "h": 1500
  },
@@ -807,9 +807,9 @@
    "gift for her"
   ],
   "has_personalization": true,
-  "image_id": 9119164221,
+  "image_id": 9097605842,
   "w": 2000,
-  "h": 1493
+  "h": 1500
  },
  {
   "listing_id": 4634980046,
@@ -835,9 +835,9 @@
    "unique gift idea"
   ],
   "has_personalization": true,
-  "image_id": 9071342412,
+  "image_id": 9097599036,
   "w": 2000,
-  "h": 2000
+  "h": 1500
  },
  {
   "listing_id": 4634980104,
@@ -1003,9 +1003,9 @@
    "personalized gift"
   ],
   "has_personalization": true,
-  "image_id": 9071343590,
+  "image_id": 9097605840,
   "w": 2000,
-  "h": 2000
+  "h": 1500
  },
  {
   "listing_id": 4636577558,
@@ -3019,9 +3019,9 @@
    "gift for kids"
   ],
   "has_personalization": true,
-  "image_id": 9119160419,
+  "image_id": 9097605916,
   "w": 2000,
-  "h": 2000
+  "h": 1500
  },
  {
   "listing_id": 4643777955,
@@ -4447,9 +4447,9 @@
    "custom name gift"
   ],
   "has_personalization": true,
-  "image_id": 9119157431,
+  "image_id": 9145420961,
   "w": 2000,
-  "h": 2000
+  "h": 1500
  },
  {
   "listing_id": 4644487561,
@@ -5428,6 +5428,34 @@
   ],
   "has_personalization": true,
   "image_id": 9092151362,
+  "w": 2000,
+  "h": 1500
+ },
+ {
+  "listing_id": 4648057777,
+  "title": "Personalized Guitar Pick Holder, Mini Amp Pick Display with Name",
+  "url": "https://www.etsy.com/listing/4648057777/personalized-guitar-pick-holder-mini-amp",
+  "price": 24.99,
+  "currency": "USD",
+  "shop_section_id": 62077688,
+  "section": "Funny Gifts",
+  "tags": [
+   "guitar pick holder",
+   "pick holder",
+   "guitar gift",
+   "guitarist gift",
+   "musician gift",
+   "gift for him",
+   "mini amp decor",
+   "guitar pick display",
+   "pick organizer",
+   "custom name holder",
+   "music room decor",
+   "guitar accessories",
+   "bass player"
+  ],
+  "has_personalization": true,
+  "image_id": 9145274687,
   "w": 2000,
   "h": 1500
  }
