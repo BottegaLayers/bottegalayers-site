@@ -723,8 +723,8 @@ yo_faq = [
 ]
 PAGES.append(product_page(
     "yoto-mini-wall-mount",
-    "Personalized Yoto Mini Wall Mount & Desk Dock (4th Gen) | BottegaLayers",
-    "A personalized wall mount and a desk dock with card storage for the Yoto Mini 4th Gen. Fits with the Adventure Jacket, cable stays plugged in, kid's name on top.",
+    "Personalized Stand & Wall Mount for Yoto Mini 4th Gen | BottegaLayers",
+    "A personalized desk stand with card storage and a wall mount for the Yoto Mini 4th Gen. Fits with the Adventure Jacket, cable stays plugged in, kid's name on top.",
     "Personalized Yoto Mini Wall Mount & Desk Dock", "Yoto Mini wall mount & dock", "4643632964",
     [("l/4643632964", "Personalized wall mount holding a Yoto Mini audio player with the name Ellie"),
      ("l/4643633174", "Personalized desk dock with card storage for a Yoto Mini on a nightstand")],
