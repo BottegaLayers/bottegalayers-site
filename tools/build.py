@@ -203,7 +203,7 @@ def videos_section(vids, heading="See it in action", cls=""):
                 f'<img src="https://i.ytimg.com/vi/{e(v["id"])}/hqdefault.jpg" alt="" loading="lazy" decoding="async" width="480" height="360">'
                 f'<span class="play" aria-hidden="true"></span></button><figcaption>{e(v["name"])}</figcaption></figure>')
     return (f'<section class="{cls}"><div class="wrap"><h2 class="center">{e(heading)}</h2>'
-            f'<div class="videos">{"".join(one(v) for v in vids)}</div>'
+            f'<div class="videos{" one" if len(vids) == 1 else ""}">{"".join(one(v) for v in vids)}</div>'
             f'<p class="center note"><a href="{YOUTUBE}" rel="noopener">More videos on our YouTube channel</a></p></div></section>')
 
 CATS = [
