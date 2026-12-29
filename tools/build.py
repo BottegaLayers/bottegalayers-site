@@ -11,6 +11,8 @@ SHOP = "https://www.etsy.com/shop/BottegaLayers"
 INSTAGRAM = "https://www.instagram.com/bottegalayers/"
 YOUTUBE = "https://www.youtube.com/channel/UCeRu_P_t3Jdjyug2TNudWXw"
 TODAY = datetime.date.today().isoformat()
+import hashlib
+CSS_V = hashlib.md5((Path(__file__).resolve().parent.parent / "assets" / "style.css").read_bytes()).hexdigest()[:8]
 UTM = "utm_source=bottegalayers.com&utm_medium=website"
 
 
@@ -375,7 +377,7 @@ def layout(path, title, desc, body, og="home", jsonld=()):
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/assets/style.css">
+<link rel="stylesheet" href="/assets/style.css?v={CSS_V}">
 {lds}
 </head>
 <body>
