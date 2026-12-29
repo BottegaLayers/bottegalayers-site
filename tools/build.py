@@ -130,6 +130,25 @@ _APPAREL_WORDS = ("Shirt", "Tee", "Sweatshirt", "Crewneck", "Hat", "Cap", "Hoodi
 ITALIAN_APPAREL = sorted(set(by(lambda x: x["section"] is None and any(w in x["title"].split(",")[0] for w in _APPAREL_WORDS))
                              + [i for i in ("4641495409", "4641486426") if i in LISTINGS]), key=_apparel_key)
 
+
+def money(lid, default=""):
+    """Current Etsy price of a listing, e.g. $25 or $29.99 (from tools/listings.json)."""
+    x = LISTINGS.get(str(lid))
+    if not x:
+        return default
+    v = float(x["price"])
+    return f"${v:.0f}" if v == int(v) else f"${v:.2f}"
+
+
+def from_price(lid, default=""):
+    m = money(lid)
+    return f"From {m}" if m else default
+
+
+for _p in PRODUCTS:
+    if _p.get("id") and str(_p["id"]) in LISTINGS:
+        _p["price"] = ("" if _p["key"] in ("sweatshirt", "tee") else "From ") + money(_p["id"])
+
 _rv_path = Path(__file__).with_name("reviews.json")
 REVIEWS = []
 if _rv_path.exists():
@@ -534,6 +553,7 @@ def cat_strip():
 
 def product_page(slug, title, desc, h1, crumb, og, gallery, price, bullets, cta_href, cta_text, body, faqs, related, cta2=None, extra='', products=(), related_ids=()):
     path = f"/{slug}/"
+    body = body.replace("SWEAT_PRICE", money("4641495409", "$57.99")).replace("TEE_PRICE", money("4641486426", "$47.99"))
     main_img, main_alt = gallery[0]
     thumbs = "".join(img_tag(n, a, sizes="(max-width: 860px) 33vw, 180px") for n, a in gallery[1:4])
     rel = [p for p in PRODUCTS if p["key"] in related]
@@ -581,7 +601,7 @@ PAGES.append(product_page(
      ("tincan-jake", "Navy phone wall mount with the name Jake in orange, holding an orange kids phone in a boy's bedroom"),
      ("tincan-mint", "Mint green phone wall mount with a name plaque, angled view"),
      ("tincan-rainbow", "Pastel rainbow phone wall mount with a white name")],
-    "From $25 (plain) &middot; $29 with name",
+    from_price("4637943808", "From $25"),
     ["Fits the Tin Can kids Wi-Fi phone (sold separately)", "Your child's name raised on top, in a second color",
      "Holds the base so the handset lifts out easily", "Screw holes hidden behind the phone, cord opening in the floor",
      "About 3.6 in wide x 8 in tall x 2.5 in deep"],
@@ -624,7 +644,7 @@ PAGES.append(product_page(
     [("nursery-olivia", PRODUCTS[1]["alt"]),
      ("nursery-jack", "Blue nursery shelf with the name Jack holding a baby monitor camera"),
      ("nursery-size", "Nursery shelf size chart with dimensions in inches")],
-    "From $24 (plain) &middot; $28 with name",
+    from_price("4639020105", "From $24"),
     ["Fits Hatch Rest, Nanit, Owlet and most sound machines and monitors",
      "Baby's name raised on the scalloped front, in a second color",
      "Shelf top 6.3 x 4.1 in, sticks out 4.1 in from the wall", "Cord slot at the back", "Made to order in the USA"],
@@ -660,7 +680,7 @@ PAGES.append(product_page(
     "Custom Name Plate for Owala FreeSip Bottles", "Owala bottle name plate", "owala",
     [("owala-bottle", PRODUCTS[2]["alt"]),
      ("owala-plates", "Three name plates reading Olivia, Mason and Ava in different colors")],
-    "From $5",
+    from_price("4634980046", "From $5"),
     ["Fits Owala FreeSip bottles", "Name raised in a second color", "Pick plate and name colors to match your bottle",
      "Great for sports teams, classrooms and coworkers", "Made to order in the USA"],
     etsy("4634980046", "owala-page"), "Order on Etsy",
@@ -733,7 +753,7 @@ PAGES.append(product_page(
      ("tee-flatlay", PRODUCTS[5]["alt"]),
      ("sweatshirt-front", "Front view of the cream crewneck sweatshirt with the small Italian flag embroidery"),
      ("tee-folded", "Folded ivory t-shirt showing the embroidered Italian flag stripe")],
-    "Sweatshirt $57.99 &middot; T-shirt $47.99 &middot; free US shipping",
+    f"Sweatshirt {money('4641495409', '$57.99')} &middot; T-shirt {money('4641486426', '$47.99')} &middot; free US shipping",
     ["A slim red, white and green stripe embroidered on the left chest",
      "No text, no logos: a small detail for people who know",
      "Crewneck sweatshirt or Comfort Colors heavyweight tee",
@@ -745,8 +765,8 @@ and green thread on the left chest. It is subtle enough to wear anywhere, from a
 dinner at nonna's, and it means something to anyone with Italian roots or a love for la dolce vita.</p>
 <h2>Two ways to wear it</h2>
 <table class="spec">
-<tr><th>Crewneck sweatshirt</th><td>Cream, soft cotton-poly fleece, classic relaxed fit. $57.99</td></tr>
-<tr><th>Comfort Colors tee</th><td>Ivory, garment-dyed heavyweight 100% cotton, lived-in feel. $47.99</td></tr>
+<tr><th>Crewneck sweatshirt</th><td>Cream, soft cotton-poly fleece, classic relaxed fit. SWEAT_PRICE</td></tr>
+<tr><th>Comfort Colors tee</th><td>Ivory, garment-dyed heavyweight 100% cotton, lived-in feel. TEE_PRICE</td></tr>
 <tr><th>Embroidery</th><td>About 0.28 x 2.5 in, red, white and kelly green thread, left chest</td></tr>
 <tr><th>Shipping</th><td>Free within the US; made to order in 2 to 5 business days</td></tr>
 </table>
@@ -772,7 +792,7 @@ PAGES.append(product_page(
     "Personalized Yoto Mini Wall Mount & Desk Dock", "Yoto Mini wall mount & dock", "4643632964",
     [("l/4643632964", "Personalized wall mount holding a Yoto Mini audio player with the name Ellie"),
      ("l/4643633174", "Personalized desk dock with card storage for a Yoto Mini on a nightstand")],
-    "Wall mount from $20.99 &middot; Desk dock from $22.99",
+    f"Wall mount from {money('4643632964', '$20.99')} &middot; Desk dock from {money('4643633174', '$22.99')}",
     ["Made for the Yoto Mini 4th Gen, with or without the Adventure Jacket (shims included)",
      "Card slot, buttons, speaker and screen stay free to use", "Cable notches so it can stay plugged in",
      "Your child's name on a scalloped header, in a second color", "Desk dock adds a card bin for about 25 cards"],
@@ -805,7 +825,7 @@ PAGES.append(product_page(
     "Picture contact cards for kids' Tin Can phones: big raised icons for kids who can't read yet, a label pocket for each number, and a scalloped wall holder.",
     "Kids Phone Number Cards for the Tin Can Phone", "Tin Can phone number cards", "4639472947",
     [("l/4639472947", "Wall holder with picture contact cards for a kids phone")],
-    "From $12",
+    from_price("4639472947", "From $12"),
     ["5 cards with big raised icons for kids who can't read yet", "Label pocket on each card for a name and number",
      "Scalloped wall holder matches our Tin Can wall mount", "Removable adhesive strip included, or use screws",
      "Cards about 3.3 x 1.9 in"],
@@ -829,7 +849,7 @@ PAGES.append(product_page(
     "A fully closed rocker switch guard with custom text. Keeps smart bulbs powered and little hands off the lights. Slim, flat and mounts with your wall plate screws.",
     "Personalized Light Switch Guard", "Light switch guard", "4639810278",
     [("l/4639810278", "Personalized light switch guards in three styles with custom text")],
-    "From $14.99 &middot; 2 or 4 pack",
+    f"{from_price('4639810278', 'From $14.99')} &middot; 2 or 4 pack",
     ["Fully closed cover for standard rocker switches", "Keeps smart bulbs on and kids off the switch",
      "Up to 2 lines of custom text or an icon, or plain", "Mounts with your wall plate's screws",
      "Sits under 1/2 in off the wall plate"],
@@ -854,7 +874,7 @@ PAGES.append(product_page(
     "Personalized Tooth Fairy Box", "Tooth fairy box", "4643024763",
     [("l/4643024763", "Tooth-shaped tooth fairy box with the name Emma on the lid"),
      ("l/4643029822", "Cloud-shaped tooth fairy drop-off dish on a nightstand")],
-    "From $16.99",
+    from_price("4643024763", "From $16.99"),
     ["Tooth-shaped box with a snug lid", "Child's name inlaid flush in a second color",
      "About 2.4 x 2.8 in, 1.1 in tall", "A keepsake for the first lost tooth"],
     etsy("4643024763", "tooth-fairy-page"), "Order on Etsy",
