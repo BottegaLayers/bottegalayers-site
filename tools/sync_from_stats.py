@@ -39,6 +39,24 @@ rv = stats / "data" / "reviews.json"
 if rv.exists() and "error" not in json.loads(rv.read_text()):
     shutil.copy(rv, tools / "reviews.json")
 
+# YouTube: add newly public videos from data/youtube.json (public feed) to tools/videos.json.
+# Videos already listed are kept, so a feed outage never removes anything.
+new_videos = []
+yt = stats / "data" / "youtube.json"
+if yt.exists():
+    feed = json.loads(yt.read_text())
+    vpath = tools / "videos.json"
+    have = json.loads(vpath.read_text()) if vpath.exists() else []
+    known = {v["id"] for v in have}
+    for v in feed.get("videos", []):
+        if v.get("id") and v["id"] not in known:
+            have.append({"id": v["id"], "title": v.get("title", ""), "published": v.get("published", ""),
+                         "short": "/shorts/" in v.get("link", "") or "#shorts" in v.get("title", "").lower(),
+                         "duration": 15, "description": v.get("description", "")})
+            new_videos.append(v.get("title", v["id"]))
+    if new_videos:
+        vpath.write_text(json.dumps(have, indent=1, ensure_ascii=False) + "\n")
+
 print(json.dumps({"added": [(i, new[i]["title"][:60]) for i in added],
                   "removed": [(i, old[i]["title"][:60]) for i in removed],
-                  "new_images": changed_img}, ensure_ascii=False, indent=1))
+                  "new_images": changed_img, "new_videos": new_videos}, ensure_ascii=False, indent=1))

@@ -2,7 +2,7 @@
 """Builds the BottegaLayers.com static site into ../site (or argv[1]).
 Edit PRODUCTS / PAGES below, then run: python3 build.py <outdir>
 """
-import json, sys, html, datetime
+import json, sys, html, datetime, re
 from pathlib import Path
 
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "../site")
@@ -164,6 +164,46 @@ def reviews_section(ids=None, n=3, heading="What buyers say on Etsy", fill=True,
             f'<div class="reviews">{"".join(one(r) for r in mine)}</div>'
             f'<p class="center note"><a href="{SHOP}?utm_source=bottegalayers.com&amp;utm_medium=website&amp;utm_campaign=reviews#reviews" rel="noopener">Read all reviews on Etsy</a></p></div></section>')
 
+
+_vid_path = Path(__file__).with_name("videos.json")
+VIDEOS = json.load(open(_vid_path)) if _vid_path.exists() else []
+for _v in VIDEOS:
+    _v["listings"] = re.findall(r"etsy\.com/listing/(\d+)", _v.get("description", ""))
+    _v["name"] = re.sub(r"\s*(\|\s*BottegaLayers|#shorts)\s*$", "", _v["title"]).strip()
+VIDEOS.sort(key=lambda v: v.get("published", ""), reverse=True)
+
+
+def videos_for(ids=None, n=4):
+    """Videos showing any of these listings (all when ids is None). A Short is used only when no full video covers its listing."""
+    ids = set(str(i) for i in ids) if ids is not None else None
+    full = [v for v in VIDEOS if not v.get("short") and (ids is None or ids & set(v["listings"]))]
+    covered = {l for v in full for l in v["listings"]}
+    shorts = [v for v in VIDEOS if v.get("short") and (ids is None or ids & set(v["listings"]))
+              and not covered & set(v["listings"])]
+    return (full + shorts)[:n]
+
+
+def video_ld(v):
+    return {"@context": "https://schema.org", "@type": "VideoObject", "name": v["name"],
+            "description": re.sub(r"\s*Shop:.*$", "", v.get("description", ""), flags=re.S).strip() or v["name"],
+            "thumbnailUrl": f"https://i.ytimg.com/vi/{v['id']}/hqdefault.jpg", "uploadDate": v["published"],
+            "duration": f"PT{int(v.get('duration') or 15)}S",
+            "embedUrl": f"https://www.youtube-nocookie.com/embed/{v['id']}",
+            "contentUrl": f"https://www.youtube.com/watch?v={v['id']}"}
+
+
+def videos_section(vids, heading="See it in action", cls=""):
+    if not vids:
+        return ""
+    def one(v):
+        sh = " short" if v.get("short") else ""
+        return (f'<figure class="video{sh}"><button class="yt" type="button" data-yt="{e(v["id"])}" aria-label="Play video: {e(v["name"])}">'
+                f'<img src="https://i.ytimg.com/vi/{e(v["id"])}/hqdefault.jpg" alt="" loading="lazy" decoding="async" width="480" height="360">'
+                f'<span class="play" aria-hidden="true"></span></button><figcaption>{e(v["name"])}</figcaption></figure>')
+    return (f'<section class="{cls}"><div class="wrap"><h2 class="center">{e(heading)}</h2>'
+            f'<div class="videos">{"".join(one(v) for v in vids)}</div>'
+            f'<p class="center note"><a href="{YOUTUBE}" rel="noopener">More videos on our YouTube channel</a></p></div></section>')
+
 CATS = [
     dict(slug="kids-room", href="/kids-room/", label="Kids & nursery", og="4643632964",
          title="Personalized Kids Room & Nursery Accessories | BottegaLayers",
@@ -316,7 +356,7 @@ def layout(path, title, desc, body, og="home", jsonld=()):
 <head>
 <meta charset="utf-8">
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-NFM2S88ST1"></script>
-<script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());gtag('config','G-NFM2S88ST1');document.addEventListener('click',function(e){{var a=e.target.closest&&e.target.closest('a[href*="etsy.com"]');if(!a)return;var u=new URL(a.href),m=u.pathname.match(/listing\\/(\\d+)/),c=u.searchParams.get('utm_campaign')||'';gtag('event','etsy_click',{{listing_id:m?m[1]:'shop',link_location:c,page_path:location.pathname,link_url:a.href,transport_type:'beacon'}});}},true);</script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());gtag('config','G-NFM2S88ST1');document.addEventListener('click',function(e){{var a=e.target.closest&&e.target.closest('a[href*="etsy.com"]');if(!a)return;var u=new URL(a.href),m=u.pathname.match(/listing\\/(\\d+)/),c=u.searchParams.get('utm_campaign')||'';gtag('event','etsy_click',{{listing_id:m?m[1]:'shop',link_location:c,page_path:location.pathname,link_url:a.href,transport_type:'beacon'}});}},true);document.addEventListener('click',function(e){{var b=e.target.closest&&e.target.closest('button[data-yt]');if(!b)return;var id=b.getAttribute('data-yt'),f=document.createElement('iframe');f.src='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(id)+'?autoplay=1&rel=0';f.title=b.getAttribute('aria-label');f.allow='autoplay; encrypted-media; picture-in-picture';f.allowFullscreen=true;b.replaceWith(f);gtag('event','video_play',{{video_id:id,page_path:location.pathname}});}});</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{e(title)}</title>
 <meta name="description" content="{e(desc)}">
@@ -443,6 +483,7 @@ home_body = f"""
   {lgrid(BESTSELLERS, "home-favorites")}
 </div></section>
 {reviews_section(n=6, cls="alt")}
+{videos_section(videos_for(None, n=4), heading="Watch our designs in action")}
 
 <section id="how-it-works"><div class="wrap">
   <h2 class="center">How it works</h2>
@@ -507,13 +548,14 @@ def product_page(slug, title, desc, h1, crumb, og, gallery, price, bullets, cta_
   </div>
 </div>
 {reviews_section(products, n=3, cls="")}
+{videos_section(videos_for(products, n=2))}
 <section class="alt"><div class="wrap prose">{body}</div></section>
 {extra}
 <section><div class="wrap prose"><h2>Frequently asked questions</h2>{faq_html(faqs)}</div></section>
 <section class="alt"><div class="wrap"><h2>You may also like</h2>{lgrid(related_ids, slug) if related_ids else '<div class="grid">' + ''.join(card(p) for p in rel) + '</div>'}</div></section>
 {cat_strip()}
 """
-    lds = [crumbs(crumb, path), faq_ld(faqs)] + [product_ld(i, DOMAIN + path) for i in products]
+    lds = [crumbs(crumb, path), faq_ld(faqs)] + [product_ld(i, DOMAIN + path) for i in products] + [video_ld(v) for v in videos_for(products, n=2)]
     return path, layout(path, title, desc, page, og=og, jsonld=lds)
 
 
@@ -833,6 +875,7 @@ def collection_page(c):
 <p class="note">{len(ids)} designs. Every piece is ordered and paid for securely on Etsy.</p></div></section>
 <section class="alt"><div class="wrap collection">{secs}</div></section>
 {reviews_section(ids, n=3)}
+{videos_section(videos_for(ids, n=4), cls="alt")}
 <section><div class="wrap prose"><h2>Frequently asked questions</h2>{faq_html(c['faqs'])}</div></section>
 {cat_strip()}
 """
@@ -840,7 +883,7 @@ def collection_page(c):
                  "itemListElement": [{"@type": "ListItem", "position": n + 1, "name": short_title(LISTINGS[i]["title"]),
                                       "url": (DOMAIN + "/" + LANDING[i] + "/") if i in LANDING else LISTINGS[i]["url"].split("?")[0]}
                                      for n, i in enumerate(ids)]}
-    return path, layout(path, c["title"], c["desc"], body, og=c["slug"], jsonld=(crumbs(c["label"], path), faq_ld(c["faqs"]), item_list))
+    return path, layout(path, c["title"], c["desc"], body, og=c["slug"], jsonld=(crumbs(c["label"], path), faq_ld(c["faqs"]), item_list, *[video_ld(v) for v in videos_for(ids, n=4)]))
 
 
 for _c in CATS:
@@ -848,7 +891,7 @@ for _c in CATS:
 
 PRIVACY_BODY = """<section><div class="wrap prose">
 <h1>Privacy policy</h1>
-<p class="note">Last updated December 19, 2026</p>
+<p class="note">Last updated December 29, 2026</p>
 <p>This policy explains what information bottegalayers.com collects and how it is used. BottegaLayers is a small US shop that sells made-to-order products through Etsy.</p>
 <h2>Orders and payments</h2>
 <p>We do not take orders, payments or account sign-ups on this website. Every purchase happens on Etsy, and Etsy's own privacy policy covers the name, address and payment details you give there. We only use your order details to make, ship and support your order, as Etsy allows.</p>
@@ -856,6 +899,8 @@ PRIVACY_BODY = """<section><div class="wrap prose">
 <p>This site uses Google Analytics to count visits and see which pages are useful. Google Analytics uses cookies and collects information such as pages viewed, the site that referred you, approximate location (city or region), device and browser type. We do not collect names, email addresses or other information that directly identifies you on this site, and we do not sell any data. You can opt out with Google's <a href="https://tools.google.com/dlpage/gaoptout" rel="nofollow">Analytics opt-out browser add-on</a> or by blocking cookies in your browser.</p>
 <h2>Google Search Console</h2>
 <p>We use Google Search Console to see how the site appears in Google search results. This uses aggregated search data only.</p>
+<h2>Videos</h2>
+<p>Product videos are hosted on YouTube. A video loads from YouTube's privacy-enhanced mode (youtube-nocookie.com) only when you press play; until then, only its preview picture is loaded. Once a video plays, Google's privacy policy applies to it.</p>
 <h2>Links to Etsy</h2>
 <p>Links to Etsy include tags that tell us the visit came from this site. Once you are on Etsy, Etsy's privacy policy applies.</p>
 <h2>Children</h2>
@@ -878,7 +923,7 @@ def write(rel, text):
 write("index.html", layout("/", "BottegaLayers | Personalized 3D Printed Gifts & Home Goods",
                            "Original, made-to-order 3D printed gifts: personalized Tin Can phone and Yoto Mini mounts, nursery shelves, water bottle name plates, funny office gifts and state outline stands.",
                            home_body, og="home", jsonld=({"@context": "https://schema.org", "@type": "WebSite",
-                                                          "name": "BottegaLayers", "url": DOMAIN + "/"}, faq_ld(HOME_FAQ))))
+                                                          "name": "BottegaLayers", "url": DOMAIN + "/"}, faq_ld(HOME_FAQ), *[video_ld(v) for v in videos_for(None, n=4)])))
 for path, text in PAGES:
     write(path.strip("/") + "/index.html", text)
 
