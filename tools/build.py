@@ -71,7 +71,7 @@ for _x in LISTINGS.values():
     _x["title"] = html.unescape(_x["title"])
     _x.pop("description", None)
 # Listings that have their own landing page on this site.
-LANDING = {"4637943808": "personalized-tin-can-phone-wall-mount", "4639020105": "personalized-nursery-shelf",
+LANDING = {"4652014003": "custom-golf-ball-markers", "4637943808": "personalized-tin-can-phone-wall-mount", "4639020105": "personalized-nursery-shelf",
            "4634980046": "owala-name-plate", "4641495409": "italian-flag-embroidered-shirt",
            "4641486426": "italian-flag-embroidered-shirt", "4643632964": "yoto-mini-wall-mount",
            "4643633174": "yoto-mini-wall-mount", "4639472947": "tin-can-phone-number-cards",
@@ -417,7 +417,7 @@ def layout(path, title, desc, body, og="home", jsonld=()):
     <div><h3>Categories</h3><ul>{"".join(f'<li><a href="{h}">{l}</a></li>' for l, h in CAT_LINKS)}</ul></div>
     <div><h3>Popular</h3><ul><li><a href="/personalized-tin-can-phone-wall-mount/">Tin Can phone wall mount</a></li>
       <li><a href="/tin-can-phone-number-cards/">Tin Can phone number cards</a></li><li><a href="/yoto-mini-wall-mount/">Yoto Mini wall mount</a></li>
-      <li><a href="/personalized-nursery-shelf/">Nursery shelf</a></li><li><a href="/personalized-tooth-fairy-box/">Tooth fairy box</a></li>
+      <li><a href="/personalized-nursery-shelf/">Nursery shelf</a></li><li><a href="/personalized-tooth-fairy-box/">Tooth fairy box</a></li><li><a href="/custom-golf-ball-markers/">Custom golf ball markers</a></li>
       <li><a href="/personalized-light-switch-guard/">Light switch guard</a></li><li><a href="/italian-flag-embroidered-shirt/">Italian flag shirts</a></li></ul></div>
     <div><h3>Shop</h3><ul><li><a href="{shop_link('footer')}" rel="noopener">Our Etsy shop</a></li>
       <li><a href="/#how-it-works">How ordering works</a></li><li><a href="/#faq">FAQ</a></li><li><a href="/privacy/">Privacy policy</a></li></ul>
@@ -884,6 +884,75 @@ under the pillow, and the tooth fairy knows exactly where to look. Afterwards it
 Our cloud-shaped tooth fairy drop-off dish does the same job.</p>""",
     tf_faq, [], products=("4643024763",), related_ids=["4643029822", "4637943808", "4643632964", "4639472947"]))
 
+
+# /custom-golf-ball-markers/ for bottegalayers.com (block lives in tools/build.py, after the tooth fairy page).
+# Primary Google phrase: "custom golf ball markers" (about 10x "personalized golf ball markers"
+# on Google Trends, US, 5 years). Secondary: personalized golf ball markers, poker chip golf ball
+# markers, custom golf ball markers no minimum, golf ball marker set, bachelor party golf gifts,
+# golf trip gifts for the boys, golf outing / tournament favors.
+
+GOLF_ID = "4652014003"
+
+golf_faq = [
+    ("Is there a minimum order?", "No minimum. Sets start at 4 markers, so a foursome, a bachelor party or a whole outing can order just what it needs."),
+    ("Does every marker say the same thing?", "Yes. You type one line of text, like an event name, a group name or a date, and every marker in the set gets it. That makes them easy group gifts and favors."),
+    ("Which shapes can I choose?", "Five: a poker chip (1.6 in across), a ball on a tee (1.4 x 2 in), a club crest (1.7 x 2 in), a pin flag (2 x 2 in) and a beer mug (1.9 x 1.9 in). All are 1/8 in thick, and every marker in a set has the same shape."),
+    ("How many come in a set?", "4, 8, 12 or 16 in every shape. The poker chip, ball on a tee and crest also come in 20, and the poker chip and ball on a tee in 24."),
+    ("Are they legal to use on the green?", "Yes. The Rules of Golf let you mark your ball with any small artificial object, and these stay within the 2 in size guide."),
+    ("Are they magnetic or metal?", "No. They are solid 3D printed markers with the text in a second color, so they are light, quiet in a pocket and won't rust."),
+    ("What can I put on them?", "Up to about 30 characters: \"Miller's 2027 Golf Open\", \"Cousins Golf Trip 2027\", \"Charity Golf Day\" or a team name. We can't print real tournament names or logos."),
+    ("What colors can I choose?", "Pick one of 18 colors for the marker and one for the lettering, including metallic silver, gold, bronze, copper and rose gold."),
+    ("How long does it take?", "Each set is printed to order and ships in 3 to 5 business days."),
+]
+
+if GOLF_ID not in LISTINGS:  # until the daily Etsy export picks the new listing up
+    LISTINGS[GOLF_ID] = dict(listing_id=int(GOLF_ID), title="Custom Golf Ball Markers, Personalized Golf Ball Marker Set",
+                             url=f"https://www.etsy.com/listing/{GOLF_ID}", price=17.99, currency="USD",
+                             section="Sports & Keepsakes", w=570, h=570)
+if GOLF_ID in LISTINGS:
+    LANDING[GOLF_ID] = "custom-golf-ball-markers"
+    PAGES.append(product_page(
+        "custom-golf-ball-markers",
+        "Custom Golf Ball Markers: Poker Chip & Fun Shapes, No Minimum | BottegaLayers",
+        "Custom golf ball markers with your text on every marker: poker chip, ball on a tee, club crest, pin flag or beer mug. Sets of 4 to 24, no minimum. For golf trips, outings, tournaments and bachelor parties.",
+        "Custom Golf Ball Markers for Your Group", "Custom golf ball markers", "home",
+        [("golf-shapes", "Five custom golf ball marker shapes: a pin flag, a club crest, a poker chip, a beer mug and a ball on a tee, each with event text"),
+         ("golf-crest-green", "Black club crest golf ball marker reading Miller's 2027 Golf Open behind a ball on a putting green"),
+         ("golf-chip-set", "Set of 12 blue poker chip golf ball markers that all read Charity Golf Day 2027"),
+         ("golf-flag-set", "Set of 8 green pin flag golf ball markers that all read Pine Mountain Golf Tournament")],
+        from_price(GOLF_ID, "From $17.99"),
+        ["Your text on every marker: an event, a group name or a date",
+         "Five shapes: poker chip, ball on a tee, club crest, pin flag, beer mug",
+         "Sets of 4 to 24, no minimum order",
+         "18 colors for the marker and the lettering, metallics included",
+         "Light and quiet in a pocket, no metal"],
+        etsy(GOLF_ID, "golf-markers-page"), "Order on Etsy",
+        f"""<h2>Custom golf ball markers, made for groups</h2>
+<p>Most custom golf ball markers come in bulk orders of 50 or 100. Ours come in sets of 4 to 24, and every marker in a set carries
+the same text, so the whole group walks off the 18th green with a matching keepsake. Type your event name, a group name or a date,
+pick a shape and two colors, and we 3D print the set to order.</p>
+<h2>Poker chip golf ball markers and fun shapes</h2>
+<p>Pick the classic poker chip, with edge spots like a real casino chip, or go with a ball on a tee, a club crest, a pin flag
+or a beer mug for the 19th hole. The lettering is set flush in a second color, and each marker lies flat behind your ball on the green.</p>
+<p>{img_tag("golf-sizes", "Size chart: poker chip 1.6 in, ball on a tee 1.4 x 2 in, club crest 1.7 x 2 in, pin flag 2 x 2 in, beer mug 1.9 x 1.9 in, all 1/8 in thick")}</p>
+<h2>Ideas for your group</h2>
+<ul>
+<li><strong>Golf outing and tournament favors:</strong> "Miller's 2027 Golf Open", "Pine Mountain Golf Tournament" or a company outing.</li>
+<li><strong>Charity scrambles:</strong> "Charity Golf Day 2027" on every player's marker.</li>
+<li><strong>Golf trip gifts for the boys:</strong> "Cousins Golf Trip 2027", one set for the whole crew.</li>
+<li><strong>Bachelor party golf gifts:</strong> "Mike's Bachelor Party" for every groomsman.</li>
+<li><strong>Birthdays and leagues:</strong> "Dad's 60th Birthday" or a team name for the season.</li>
+</ul>
+<table class="spec">
+<tr><th>Shapes</th><td>Poker chip 1.6 in; ball on a tee 1.4 x 2 in; club crest 1.7 x 2 in; pin flag 2 x 2 in; beer mug 1.9 x 1.9 in; all 1/8 in thick</td></tr>
+<tr><th>Text</th><td>One line, up to about 30 characters, the same on every marker</td></tr>
+<tr><th>Colors</th><td>18 marker and lettering colors, including 5 metallics</td></tr>
+<tr><th>Sets and prices</th><td>4 for $17.99 &middot; 8 for $25.99 &middot; 12 for $34.99 &middot; 16 for $41.99 &middot; 20 for $48.99 (chip, tee, crest) &middot; 24 for $54.99 (chip, tee)</td></tr>
+<tr><th>Made</th><td>3D printed to order in the USA, ships in 3 to 5 business days</td></tr>
+</table>
+<p>{img_tag("golf-colors", "Color chart with 18 marker and lettering colors, including metallic silver, gold, bronze, copper and rose gold")}</p>
+<p class="note">Pictures are digital renders of the designs.</p>""",
+        golf_faq, [], products=(GOLF_ID,), related_ids=["4643793572", "4643012528", "4643029280", "4643011814"]))
 
 # ---------------------------------------------------------------- collection pages
 def collection_page(c):
