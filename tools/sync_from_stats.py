@@ -34,6 +34,28 @@ for lid in new:
 for lid in removed:
     (imgdir / f"{lid}.webp").unlink(missing_ok=True)
 
+# Gallery photos of featured listings: data/listing-img/<id>_<n>.jpg -> img/l/<id>_<n>.webp (1200px) + -sm (640px).
+# Re-converted when the photo at that position changes on Etsy; files for photos that no longer exist are removed.
+changed_gallery = []
+for lid, x in new.items():
+    old_ids = [g.get("image_id") for g in old.get(lid, {}).get("gallery", [])]
+    for n, g in enumerate(x.get("gallery", []), 1):
+        src = stats / "data" / "listing-img" / f"{lid}_{n}.jpg"
+        dst = imgdir / f"{lid}_{n}.webp"
+        if not src.exists():
+            continue
+        if dst.exists() and len(old_ids) >= n and old_ids[n - 1] == g.get("image_id"):
+            continue
+        im = Image.open(src).convert("RGB")
+        for width, out in ((1200, dst), (640, imgdir / f"{lid}_{n}-sm.webp")):
+            r = im if im.width <= width else im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
+            r.save(out, "WEBP", quality=82)
+        changed_gallery.append(f"{lid}_{n}")
+for f in imgdir.glob("*_*.webp"):
+    lid, n = f.stem.replace("-sm", "").split("_")
+    if not (stats / "data" / "listing-img" / f"{lid}_{n}.jpg").exists():
+        f.unlink()
+
 (tools / "listings.json").write_text(json.dumps(new_list, indent=1, ensure_ascii=False) + "\n")
 rv = stats / "data" / "reviews.json"
 if rv.exists() and "error" not in json.loads(rv.read_text()):
@@ -59,4 +81,4 @@ if yt.exists():
 
 print(json.dumps({"added": [(i, new[i]["title"][:60]) for i in added],
                   "removed": [(i, old[i]["title"][:60]) for i in removed],
-                  "new_images": changed_img, "new_videos": new_videos}, ensure_ascii=False, indent=1))
+                  "new_images": changed_img, "new_gallery_photos": changed_gallery, "new_videos": new_videos}, ensure_ascii=False, indent=1))

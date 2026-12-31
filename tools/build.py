@@ -145,9 +145,30 @@ def from_price(lid, default=""):
     return f"From {m}" if m else default
 
 
+IMG_L = Path(__file__).resolve().parent.parent / "img" / "l"
+
+
+def etsy_img(lid, n=1):
+    """Name of a listing photo as used on Etsy now: gallery photo n if synced, else the main 570px image."""
+    lid = str(lid)
+    return f"l/{lid}_{n}" if (IMG_L / f"{lid}_{n}.webp").exists() else f"l/{lid}"
+
+
+def etsy_photos(lid, alt, k=4, start=1):
+    """Up to k photos of a listing in Etsy order, as (name, alt) pairs for a page gallery."""
+    lid = str(lid)
+    out = [(f"l/{lid}_{n}", f"{alt}, photo {n}") for n in range(start, start + k) if (IMG_L / f"{lid}_{n}.webp").exists()]
+    if out:
+        out[0] = (out[0][0], alt)
+    return out or [(f"l/{lid}", alt)]
+
+
 for _p in PRODUCTS:
     if _p.get("id") and str(_p["id"]) in LISTINGS:
         _p["price"] = ("" if _p["key"] in ("sweatshirt", "tee") else "From ") + money(_p["id"])
+        _p["img"] = etsy_img(_p["id"])
+    elif _p["key"] == "stand":
+        _p["img"] = etsy_img("4634218084")
 
 _rv_path = Path(__file__).with_name("reviews.json")
 REVIEWS = []
@@ -359,6 +380,12 @@ def img_tag(name, alt, cls="", sizes="(max-width: 860px) 100vw, 560px", lazy=Tru
     w, h = dims.get(name, (w, h))
     c = f' class="{cls}"' if cls else ""
     ld = ' loading="lazy" decoding="async"' if lazy else ' fetchpriority="high"'
+    if name.startswith("l/") and "_" in name:
+        lid, n = name[2:].split("_")
+        g = (LISTINGS.get(lid, {}).get("gallery") or [{}] * int(n))[int(n) - 1]
+        gw, gh = g.get("w") or 1200, g.get("h") or 1200
+        return (f'<img{c} src="/img/{name}.webp" srcset="/img/{name}-sm.webp 640w, /img/{name}.webp 1200w" '
+                f'sizes="{sizes}" width="{gw}" height="{gh}" alt="{e(alt)}"{ld}>')
     if name.startswith("l/"):
         x = LISTINGS[name[2:]]
         return f'<img{c} src="/img/{name}.webp" width="{x["w"]}" height="{x["h"]}" alt="{e(alt)}"{ld}>'
@@ -366,7 +393,7 @@ def img_tag(name, alt, cls="", sizes="(max-width: 860px) 100vw, 560px", lazy=Tru
             f'sizes="{sizes}" width="{w}" height="{h}" alt="{e(alt)}"{ld}>')
 
 
-def layout(path, title, desc, body, og="home", jsonld=()):
+def layout(path, title, desc, body, og="4637943808", jsonld=()):
     url = DOMAIN + path
     lds = "\n".join(f'<script type="application/ld+json">{json.dumps(j, ensure_ascii=False)}</script>'
                     for j in (ORG, *jsonld))
@@ -490,7 +517,7 @@ home_body = f"""
     <div class="ctas"><a class="btn" href="{shop_link('home-hero')}" rel="noopener">Shop on Etsy</a>
     <a class="btn ghost" href="#products">Browse products</a></div>
   </div>
-  {img_tag("tincan-room", PRODUCTS[0]["alt"], lazy=False)}
+  {img_tag(etsy_img("4637943808"), PRODUCTS[0]["alt"], lazy=False)}
 </div></section>
 
 <section class="alt" id="products"><div class="wrap">
@@ -596,11 +623,8 @@ PAGES.append(product_page(
     "personalized-tin-can-phone-wall-mount",
     "Personalized Tin Can Phone Holder & Wall Mount with Name | BottegaLayers",
     "A wall mount and holder that fits the Tin Can kids phone, with your child's name on top. Hidden screws, cord opening, custom colors. Made to order in the USA.",
-    "Personalized Tin Can Phone Wall Mount", "Tin Can phone wall mount", "tincan",
-    [("tincan-room", PRODUCTS[0]["alt"]),
-     ("tincan-jake", "Navy phone wall mount with the name Jake in orange, holding an orange kids phone in a boy's bedroom"),
-     ("tincan-mint", "Mint green phone wall mount with a name plaque, angled view"),
-     ("tincan-rainbow", "Pastel rainbow phone wall mount with a white name")],
+    "Personalized Tin Can Phone Wall Mount", "Tin Can phone wall mount", "4637943808",
+    etsy_photos("4637943808", "Personalized Tin Can phone wall mount with a child's name, holding a kids phone"),
     from_price("4637943808", "From $25"),
     ["Fits the Tin Can kids Wi-Fi phone (sold separately)", "Your child's name raised on top, in a second color",
      "Holds the base so the handset lifts out easily", "Screw holes hidden behind the phone, cord opening in the floor",
@@ -640,10 +664,8 @@ PAGES.append(product_page(
     "personalized-nursery-shelf",
     "Personalized Nursery Shelf for Sound Machine or Baby Monitor | BottegaLayers",
     "A small wall shelf with your baby's name for a sound machine or baby monitor. Fits Hatch Rest, Nanit, Owlet and more. Cord slot, custom colors, made to order.",
-    "Personalized Nursery Shelf for Sound Machines & Baby Monitors", "Personalized nursery shelf", "nursery",
-    [("nursery-olivia", PRODUCTS[1]["alt"]),
-     ("nursery-jack", "Blue nursery shelf with the name Jack holding a baby monitor camera"),
-     ("nursery-size", "Nursery shelf size chart with dimensions in inches")],
+    "Personalized Nursery Shelf for Sound Machines & Baby Monitors", "Personalized nursery shelf", "4639020105",
+    etsy_photos("4639020105", "Personalized nursery wall shelf with a baby's name for a sound machine or baby monitor"),
     from_price("4639020105", "From $24"),
     ["Fits Hatch Rest, Nanit, Owlet and most sound machines and monitors",
      "Baby's name raised on the scalloped front, in a second color",
@@ -677,9 +699,8 @@ PAGES.append(product_page(
     "owala-name-plate",
     "Custom Name Plate for Owala FreeSip Bottles | BottegaLayers",
     "Custom Owala name plate: a personalized name tag that fits the Owala FreeSip lid. Raised name in a second color, made to order. An easy gift for team, school or the office.",
-    "Custom Name Plate for Owala FreeSip Bottles", "Owala bottle name plate", "owala",
-    [("owala-bottle", PRODUCTS[2]["alt"]),
-     ("owala-plates", "Three name plates reading Olivia, Mason and Ava in different colors")],
+    "Custom Name Plate for Owala FreeSip Bottles", "Owala bottle name plate", "4634980046",
+    etsy_photos("4634980046", "Custom name plate that fits the Owala FreeSip water bottle lid"),
     from_price("4634980046", "From $5"),
     ["Fits Owala FreeSip bottles", "Name raised in a second color", "Pick plate and name colors to match your bottle",
      "Great for sports teams, classrooms and coworkers", "Made to order in the USA"],
@@ -710,11 +731,11 @@ PAGES.append(product_page(
     "state-outline-stand",
     "State Outline Shelf Sitter Stand & Country Shape Decor | BottegaLayers",
     "Minimal 3D printed outline stands of US states and countries. Three sizes, your colors, on a weighted base. A housewarming or going-away gift that says home.",
-    "State & Country Outline Stands", "State outline stands", "stand",
-    [("stand-ca-desk", PRODUCTS[3]["alt"]),
-     ("stand-tx", "Black Texas outline stand on a wooden sideboard with dried flowers"),
-     ("stand-pr", "Puerto Rico outline stand in black on a round base"),
-     ("stand-size", "Outline stand size chart showing small, medium and large")],
+    "State & Country Outline Stands", "State outline stands", "4634218084",
+    [(etsy_img("4634218084"), "California state outline stand on a desk"),
+     (etsy_img("4634230325"), "Texas state outline stand"),
+     (etsy_img("4634697794"), "Puerto Rico outline stand"),
+     (etsy_img("4634698132"), "Italy outline stand")],
     "From $24 &middot; small, medium and large",
     ["US states and countries, more added often", "Thin, accurate outline on a round base",
      "Three sizes, many colors", "Optional heart to mark a hometown", "Made to order in the USA"],
@@ -748,11 +769,9 @@ PAGES.append(product_page(
     "italian-flag-embroidered-shirt",
     "Minimalist Italian Flag Embroidered Sweatshirt & T-Shirt | BottegaLayers",
     "Subtle Italy apparel: a slim embroidered Italian flag on the left chest of a cream crewneck sweatshirt or Comfort Colors tee. No text, no logos. A gift for anyone who loves Italy.",
-    "Minimalist Italian Flag Embroidered Sweatshirt & Tee", "Italian flag shirts", "italian-shirt",
-    [("sweatshirt-flatlay", PRODUCTS[4]["alt"]),
-     ("tee-flatlay", PRODUCTS[5]["alt"]),
-     ("sweatshirt-front", "Front view of the cream crewneck sweatshirt with the small Italian flag embroidery"),
-     ("tee-folded", "Folded ivory t-shirt showing the embroidered Italian flag stripe")],
+    "Minimalist Italian Flag Embroidered Sweatshirt & Tee", "Italian flag shirts", "4641495409",
+    etsy_photos("4641495409", "Cream crewneck sweatshirt with a small embroidered Italian flag", k=2)
+    + etsy_photos("4641486426", "Ivory Comfort Colors t-shirt with a small embroidered Italian flag", k=2),
     f"Sweatshirt {money('4641495409', '$57.99')} &middot; T-shirt {money('4641486426', '$47.99')} &middot; free US shipping",
     ["A slim red, white and green stripe embroidered on the left chest",
      "No text, no logos: a small detail for people who know",
@@ -790,8 +809,8 @@ PAGES.append(product_page(
     "Personalized Stand & Wall Mount for Yoto Mini 4th Gen | BottegaLayers",
     "A personalized desk stand with card storage and a wall mount for the Yoto Mini 4th Gen. Fits with the Adventure Jacket, cable stays plugged in, kid's name on top.",
     "Personalized Yoto Mini Wall Mount & Desk Dock", "Yoto Mini wall mount & dock", "4643632964",
-    [("l/4643632964", "Personalized wall mount holding a Yoto Mini audio player with the name Ellie"),
-     ("l/4643633174", "Personalized desk dock with card storage for a Yoto Mini on a nightstand")],
+    etsy_photos("4643632964", "Personalized wall mount for the Yoto Mini 4th Gen with a child's name", k=2)
+    + etsy_photos("4643633174", "Personalized desk stand with card storage for the Yoto Mini 4th Gen", k=2),
     f"Wall mount from {money('4643632964', '$20.99')} &middot; Desk dock from {money('4643633174', '$22.99')}",
     ["Made for the Yoto Mini 4th Gen, with or without the Adventure Jacket (shims included)",
      "Card slot, buttons, speaker and screen stay free to use", "Cable notches so it can stay plugged in",
@@ -824,7 +843,7 @@ PAGES.append(product_page(
     "Kids Phone Number & Calling Cards for Tin Can Phone | BottegaLayers",
     "Picture contact cards for kids' Tin Can phones: big raised icons for kids who can't read yet, a label pocket for each number, and a scalloped wall holder.",
     "Kids Phone Number Cards for the Tin Can Phone", "Tin Can phone number cards", "4639472947",
-    [("l/4639472947", "Wall holder with picture contact cards for a kids phone")],
+    etsy_photos("4639472947", "Wall holder with picture contact cards for a kids phone"),
     from_price("4639472947", "From $12"),
     ["5 cards with big raised icons for kids who can't read yet", "Label pocket on each card for a name and number",
      "Scalloped wall holder matches our Tin Can wall mount", "Removable adhesive strip included, or use screws",
@@ -848,7 +867,7 @@ PAGES.append(product_page(
     "Personalized Light Switch Guard for Smart Bulbs | BottegaLayers",
     "A fully closed rocker switch guard with custom text. Keeps smart bulbs powered and little hands off the lights. Slim, flat and mounts with your wall plate screws.",
     "Personalized Light Switch Guard", "Light switch guard", "4639810278",
-    [("l/4639810278", "Personalized light switch guards in three styles with custom text")],
+    etsy_photos("4639810278", "Personalized light switch guard with custom text"),
     f"{from_price('4639810278', 'From $14.99')} &middot; 2 or 4 pack",
     ["Fully closed cover for standard rocker switches", "Keeps smart bulbs on and kids off the switch",
      "Up to 2 lines of custom text or an icon, or plain", "Mounts with your wall plate's screws",
@@ -872,8 +891,8 @@ PAGES.append(product_page(
     "Personalized Tooth Fairy Box with Name | BottegaLayers",
     "A tooth-shaped keepsake box with your child's name inlaid in a second color. Put the lost tooth inside and leave it under the pillow for the tooth fairy.",
     "Personalized Tooth Fairy Box", "Tooth fairy box", "4643024763",
-    [("l/4643024763", "Tooth-shaped tooth fairy box with the name Emma on the lid"),
-     ("l/4643029822", "Cloud-shaped tooth fairy drop-off dish on a nightstand")],
+    etsy_photos("4643024763", "Tooth-shaped tooth fairy box with a child's name on the lid", k=3)
+    + etsy_photos("4643029822", "Cloud-shaped tooth fairy drop-off dish", k=1),
     from_price("4643024763", "From $16.99"),
     ["Tooth-shaped box with a snug lid", "Child's name inlaid flush in a second color",
      "About 2.4 x 2.8 in, 1.1 in tall", "A keepsake for the first lost tooth"],
@@ -915,11 +934,8 @@ if GOLF_ID in LISTINGS:
         "custom-golf-ball-markers",
         "Custom Golf Ball Markers: Poker Chip & Fun Shapes, No Minimum | BottegaLayers",
         "Custom golf ball markers with your text on every marker: poker chip, ball on a tee, club crest, pin flag or beer mug. Sets of 4 to 24, no minimum. For golf trips, outings, tournaments and bachelor parties.",
-        "Custom Golf Ball Markers for Your Group", "Custom golf ball markers", "home",
-        [("golf-shapes", "Five custom golf ball marker shapes: a pin flag, a club crest, a poker chip, a beer mug and a ball on a tee, each with event text"),
-         ("golf-crest-green", "Black club crest golf ball marker reading Miller's 2027 Golf Open behind a ball on a putting green"),
-         ("golf-chip-set", "Set of 12 blue poker chip golf ball markers that all read Charity Golf Day 2027"),
-         ("golf-flag-set", "Set of 8 green pin flag golf ball markers that all read Pine Mountain Golf Tournament")],
+        "Custom Golf Ball Markers for Your Group", "Custom golf ball markers", "4652014003",
+        etsy_photos(GOLF_ID, "Custom golf ball markers in five shapes with event text: pin flag, club crest, poker chip, beer mug and ball on a tee"),
         from_price(GOLF_ID, "From $17.99"),
         ["Your text on every marker: an event, a group name or a date",
          "Five shapes: poker chip, ball on a tee, club crest, pin flag, beer mug",
@@ -1013,7 +1029,7 @@ def write(rel, text):
 
 write("index.html", layout("/", "BottegaLayers | Personalized 3D Printed Gifts & Home Goods",
                            "Original, made-to-order 3D printed gifts: personalized Tin Can phone and Yoto Mini mounts, nursery shelves, water bottle name plates, funny office gifts and state outline stands.",
-                           home_body, og="home", jsonld=({"@context": "https://schema.org", "@type": "WebSite",
+                           home_body, og="4637943808", jsonld=({"@context": "https://schema.org", "@type": "WebSite",
                                                           "name": "BottegaLayers", "url": DOMAIN + "/"}, faq_ld(HOME_FAQ), *[video_ld(v) for v in videos_for(None, n=4)])))
 for path, text in PAGES:
     write(path.strip("/") + "/index.html", text)
@@ -1028,8 +1044,11 @@ try:
     from PIL import Image
     for name, lid in [(c["slug"], c["og"]) for c in CATS] + [(lid, lid) for lid in LISTINGS]:
         dst = OUT / "img" / f"og-{name}.jpg"
-        src = OUT / "img" / "l" / f"{lid}.webp"
-        if dst.exists() or not src.exists() or (name == lid and not any(f'og-{lid}' in t for _, t in PAGES)):
+        src = OUT / "img" / "l" / f"{lid}_1.webp"
+        if not src.exists():
+            src = OUT / "img" / "l" / f"{lid}.webp"
+        # rebuilt every time from the current Etsy photo, so share previews never go stale
+        if not src.exists() or (name == lid and not any(f'og-{lid}' in t for _, t in PAGES) and lid != "4637943808"):
             continue
         im = Image.open(src).convert("RGB"); w, h = im.size; nh = int(w * 630 / 1200)
         top = max(0, (h - nh) // 2); im = im.crop((0, top, w, top + min(nh, h))).resize((1200, 630))
