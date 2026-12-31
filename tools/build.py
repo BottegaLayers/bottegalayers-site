@@ -864,8 +864,8 @@ sw_faq = [
 ]
 PAGES.append(product_page(
     "personalized-light-switch-guard",
-    "Personalized Light Switch Guard for Smart Bulbs | BottegaLayers",
-    "A fully closed rocker switch guard with custom text. Keeps smart bulbs powered and little hands off the lights. Slim, flat and mounts with your wall plate screws.",
+    "Personalized Light Switch Guard & Smart Switch Cover | BottegaLayers",
+    "A smart switch cover with custom text: a fully closed rocker switch guard that keeps smart bulbs powered and little hands off the lights. Slim, flat and mounts with your wall plate screws.",
     "Personalized Light Switch Guard", "Light switch guard", "4639810278",
     etsy_photos("4639810278", "Personalized light switch guard with custom text"),
     f"{from_price('4639810278', 'From $14.99')} &middot; 2 or 4 pack",
