@@ -424,6 +424,8 @@ function viewToday() {
   // Etsy alerts: listings that sold out (from the Etsy webhook), until restocked and dismissed.
   for (const a of ((T.snapshots && T.snapshots.alerts) || {}).sold_out || [])
     todo.push(["red", `Sold out: ${a.title || "a listing"}.`, `Since ${ago(a.at)}. Restock it on Etsy, then dismiss it on Agents & jobs.`]);
+  for (const a of ((T.snapshots && T.snapshots.alerts) || {}).low_reviews || [])
+    todo.push(["red", `${a.rating}-star review on ${a.title || "a listing"}.`, `${a.review ? `"${a.review}" ` : ""}Reply on Etsy, then dismiss it on Agents & jobs.`]);
   if (printer && ["FAILED", "PAUSE"].includes((printer.status || {}).state))
     todo.push(["red", `Printer is ${(printer.status.state || "").toLowerCase()}.`, printer.status.job || ""]);
   const tips = plateTips(lines);
@@ -1335,7 +1337,8 @@ function viewOps() {
 // Etsy alerts (webhooks): status, the signing secret (write-only), and sold-out alerts to dismiss.
 function alertsCard() {
   const A = S.alerts || {}, last = A.last;
-  const soldOut = (((S.today && S.today.snapshots) || (S.ops && S.ops.snapshots) || {}).alerts || {}).sold_out || [];
+  const alerts = (((S.today && S.today.snapshots) || (S.ops && S.ops.snapshots) || {}).alerts || {});
+  const soldOut = alerts.sold_out || [], lowReviews = alerts.low_reviews || [];
   const input = h("input", { class: "input", type: "password", autocomplete: "off", placeholder: "whsec_…", "aria-label": "Etsy webhook signing secret" });
   const save = h("button", { class: "btn", type: "button", style: { whiteSpace: "nowrap" }, text: A.secret_set ? "Replace secret" : "Save secret" });
   save.addEventListener("click", async () => {
@@ -1347,7 +1350,7 @@ function alertsCard() {
     : last ? ["green", "Receiving alerts", `Last: ${last.type} ${ago(last.at)} · ${A.count_7d || 0} in 7 days`]
     : ["amber", "Secret saved, no alerts yet", "The first one comes with the next order, shipment or delivery."];
   return h("section", { class: "card" },
-    h("div", { class: "card-h" }, h("h2", { text: "Etsy alerts" }), h("span", { class: "sub", text: "delivered, orders, sold out" })),
+    h("div", { class: "card-h" }, h("h2", { text: "Etsy alerts" }), h("span", { class: "sub", text: "delivered, orders, sold out, low reviews" })),
     h("div", { class: "row" }, statusDot(st[0]), h("div", { class: "grow" }, h("div", { class: "t", text: st[1] }), h("div", { class: "sub", text: st[2] }))),
     soldOut.map((a) => {
       const b = h("button", { class: "btn small", type: "button", text: "Dismiss" });
@@ -1355,6 +1358,14 @@ function alertsCard() {
         if (error) toast(error.message || "Couldn't dismiss it."); else { await loadToday(); await loadOps(); render(); } });
       return h("div", { class: "row" }, statusDot("red"), h("div", { class: "grow" }, h("div", { class: "t", text: `Sold out: ${a.title || "listing"}` }),
         h("a", { class: "sub", href: `https://www.etsy.com/your/shops/me/listing-editor/edit/${encodeURIComponent(a.listing_id)}`, target: "_blank", rel: "noopener noreferrer", text: "Restock on Etsy" })), b);
+    }),
+    lowReviews.map((a) => {
+      const b = h("button", { class: "btn small", type: "button", text: "Dismiss" });
+      b.addEventListener("click", async () => { const { error } = await sb.rpc("hq_review_dismiss", { p_transaction_id: a.transaction_id });
+        if (error) toast(error.message || "Couldn't dismiss it."); else { await loadToday(); await loadOps(); render(); } });
+      return h("div", { class: "row" }, statusDot("red"), h("div", { class: "grow" }, h("div", { class: "t", text: `${a.rating}-star review: ${a.title || "listing"}` }),
+        a.review ? h("div", { class: "sub", text: `"${a.review}"` }) : null,
+        h("a", { class: "sub", href: "https://www.etsy.com/your/shops/me/reviews", target: "_blank", rel: "noopener noreferrer", text: "Open reviews on Etsy" })), b);
     }),
     h("div", { class: "row", style: { gap: "8px" } }, input, save),
     h("div", { class: "sub", style: { marginTop: "8px" }, text: "The secret is stored privately and never shown again. The 10-minute sync still runs as a backup." }));
