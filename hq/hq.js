@@ -210,7 +210,7 @@ async function loadQueue() {
     loadPrintSettings(), rpc("hq_today").then((t) => { S.today = t; })]);
   S.queue = q; S.plates = plates; if (printers) S.printers = printers;
 }
-async function loadOps() { S.ops = await rpc("hq_ops"); }
+async function loadOps() { const [o, a] = await Promise.all([rpc("hq_ops"), rpc("hq_alerts_status").catch(() => null)]); S.ops = o; S.alerts = a; }
 async function reloadView() {
   if (S.view === "orders") await loadOrders();
   else if (S.view === "queue") await loadQueue();
@@ -421,6 +421,9 @@ function viewToday() {
     todo.push(["amber", `${l.buyer || "A buyer"} hasn't approved the proof.`, `Sent ${ago(l.updated_at)}. Nudge them?`]);
   for (const l of lines.filter((x) => x.buyer_note && x.stage === "new"))
     todo.push(["amber", `${l.buyer || "Buyer"} left a note.`, l.buyer_note]);
+  // Etsy alerts: listings that sold out (from the Etsy webhook), until restocked and dismissed.
+  for (const a of ((T.snapshots && T.snapshots.alerts) || {}).sold_out || [])
+    todo.push(["red", `Sold out: ${a.title || "a listing"}.`, `Since ${ago(a.at)}. Restock it on Etsy, then dismiss it on Agents & jobs.`]);
   if (printer && ["FAILED", "PAUSE"].includes((printer.status || {}).state))
     todo.push(["red", `Printer is ${(printer.status.state || "").toLowerCase()}.`, printer.status.job || ""]);
   const tips = plateTips(lines);
@@ -1325,7 +1328,36 @@ function viewOps() {
             const fresh = d.last_used_at && Date.now() - new Date(d.last_used_at) < 30 * 60000;
             return row(fresh ? "green" : d.last_used_at ? "amber" : "gray", name, `${what} · last check-in ${ago(d.last_used_at)}`);
           }),
-          h("div", { class: "sub", style: { marginTop: "8px" }, text: "The Mac can sleep: the cloud syncs Etsy orders on its own." })))));
+          h("div", { class: "sub", style: { marginTop: "8px" }, text: "The Mac can sleep: the cloud syncs Etsy orders on its own." })),
+        alertsCard())));
+}
+
+// Etsy alerts (webhooks): status, the signing secret (write-only), and sold-out alerts to dismiss.
+function alertsCard() {
+  const A = S.alerts || {}, last = A.last;
+  const soldOut = (((S.today && S.today.snapshots) || (S.ops && S.ops.snapshots) || {}).alerts || {}).sold_out || [];
+  const input = h("input", { class: "input", type: "password", autocomplete: "off", placeholder: "whsec_…", "aria-label": "Etsy webhook signing secret" });
+  const save = h("button", { class: "btn", type: "button", style: { whiteSpace: "nowrap" }, text: A.secret_set ? "Replace secret" : "Save secret" });
+  save.addEventListener("click", async () => {
+    const { error } = await sb.rpc("hq_set_webhook_secret", { p: input.value });
+    if (error) { toast(error.message || "Couldn't save it."); return; }
+    input.value = ""; toast("Secret saved"); await loadOps(); render();
+  });
+  const st = !A.secret_set ? ["gray", "Not set up yet", "Add the endpoint in Etsy's Webhook Portal, then paste its signing secret here."]
+    : last ? ["green", "Receiving alerts", `Last: ${last.type} ${ago(last.at)} · ${A.count_7d || 0} in 7 days`]
+    : ["amber", "Secret saved, no alerts yet", "The first one comes with the next order, shipment or delivery."];
+  return h("section", { class: "card" },
+    h("div", { class: "card-h" }, h("h2", { text: "Etsy alerts" }), h("span", { class: "sub", text: "delivered, orders, sold out" })),
+    h("div", { class: "row" }, statusDot(st[0]), h("div", { class: "grow" }, h("div", { class: "t", text: st[1] }), h("div", { class: "sub", text: st[2] }))),
+    soldOut.map((a) => {
+      const b = h("button", { class: "btn small", type: "button", text: "Dismiss" });
+      b.addEventListener("click", async () => { const { error } = await sb.rpc("hq_alert_dismiss", { p_listing_id: a.listing_id });
+        if (error) toast(error.message || "Couldn't dismiss it."); else { await loadToday(); await loadOps(); render(); } });
+      return h("div", { class: "row" }, statusDot("red"), h("div", { class: "grow" }, h("div", { class: "t", text: `Sold out: ${a.title || "listing"}` }),
+        h("a", { class: "sub", href: `https://www.etsy.com/your/shops/me/listing-editor/edit/${encodeURIComponent(a.listing_id)}`, target: "_blank", rel: "noopener noreferrer", text: "Restock on Etsy" })), b);
+    }),
+    h("div", { class: "row", style: { gap: "8px" } }, input, save),
+    h("div", { class: "sub", style: { marginTop: "8px" }, text: "The secret is stored privately and never shown again. The 10-minute sync still runs as a backup." }));
 }
 
 // ---------------------------------------------------------------- Printers
